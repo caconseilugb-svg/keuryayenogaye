@@ -40,7 +40,7 @@ Ouvrez <http://localhost:5173>, créez un compte : les 10 produits sénégalais 
 
 1. Créez un dépôt GitHub et poussez ce dossier (le fichier `.env` n'est PAS envoyé, il est dans `.gitignore`).
 2. Sur <https://app.netlify.com> : **Add new site → Import an existing project** → choisissez le dépôt.
-3. Les réglages sont déjà dans `netlify.toml` (build `npm run build`, dossier `dist`).
+3. Les réglages sont déjà dans `netlify.toml` (build `q`, dossier `dist`).
 4. **Site configuration → Environment variables** : ajoutez
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
