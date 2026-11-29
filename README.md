@@ -1,9 +1,9 @@
-# KaisseBeauté SN — Suivi des ventes en ligne
+# KEUR YAYE NOGAYE COSMATIQUE — Suivi des ventes
 
 Application web de suivi quotidien des ventes (cosmétiques & soins), en FCFA.
 **Stack** : React + TypeScript (Vite) · Tailwind CSS · Supabase (base de données + authentification) · Netlify (hébergement).
 
-Fonctions : connexion par email/mot de passe ; ventes du jour (Wave, Orange Money, Espèces, Carte) avec cliente, canal de vente (Instagram, WhatsApp…), remise, livraison facturée et paiement partiel (« reste à payer », bouton Solder) ; suppression annulable ; dépenses ; catalogue modifiable ; bilan par période (7 j, 30 j, mois, personnalisée) avec comparaison, bénéfice net, produits les plus rentables, clientes fidèles ; exports CSV (ventes avec coût et bénéfice, dépenses) ; rapport imprimable ; **reçus et factures PDF** (bouton « Reçu » sur chaque vente : regroupe les achats d'une cliente, affiche remise, livraison et reste à payer, téléchargement ou envoi par WhatsApp).
+Fonctions : connexion par email/mot de passe (compte créé dans Supabase, pas d'inscription publique) ; ventes du jour (Wave, Orange Money, Espèces, Carte) avec cliente, canal de vente (Instagram, WhatsApp…), remise, livraison facturée et paiement partiel (« reste à payer », bouton Solder) ; suppression annulable ; dépenses ; pas de catalogue : on saisit directement le produit vendu, et les produits déjà vendus sont proposés ensuite avec leur dernier prix ; bilan par période (7 j, 30 j, mois, personnalisée) avec comparaison, bénéfice net, produits les plus rentables, clientes fidèles ; exports CSV (ventes avec coût et bénéfice, dépenses) ; rapport imprimable ; **reçus et factures PDF** (bouton « Reçu » sur chaque vente : regroupe les achats d'une cliente, affiche remise, livraison et reste à payer, téléchargement ou envoi par WhatsApp), avec logo et numéros Wave / Orange Money ; **page Impayés** (toutes les clientes qui ont un reste à payer, tous jours confondus, avec message de relance WhatsApp prêt) ; **mode hors connexion** (les ventes saisies sans réseau sont gardées sur le téléphone puis envoyées automatiquement au retour d'internet).
 Chaque utilisatrice ne voit **que ses propres données** (sécurité RLS de Supabase).
 
 ---
@@ -15,7 +15,7 @@ Chaque utilisatrice ne voit **que ses propres données** (sécurité RLS de Supa
 3. **Project Settings → API** : copiez
    - **Project URL**
    - clé **anon / public**
-4. (Recommandé) **Authentication → Providers → Email** : laissez activé. Pour tester sans confirmation par mail, désactivez « Confirm email » (à réactiver en production).
+4. **Créer le compte de la boutique** : **Authentication → Users → Add user → Create new user**, saisissez l'email et le mot de passe, cochez **Auto Confirm User**. L'application n'a plus de page d'inscription : seul ce compte peut se connecter. Puis, dans **Authentication → Sign In / Providers**, désactivez **Allow new users to sign up**.
 5. **Authentication → URL Configuration** : une fois le site en ligne, mettez l'adresse Netlify dans **Site URL**.
 
 ### Mise à jour depuis la v1 (base déjà créée)
@@ -32,7 +32,7 @@ cp .env.example .env      # puis collez l'URL et la clé anon
 npm run dev
 ```
 
-Ouvrez <http://localhost:5173>, créez un compte : les 10 produits sénégalais par défaut sont ajoutés automatiquement au premier lancement.
+Ouvrez <http://localhost:5173>, connectez-vous avec le compte créé à l'étape 1.4 : aucun produit n'est créé à l'avance.
 
 ## 3. Mettre en ligne sur Netlify
 
@@ -40,7 +40,7 @@ Ouvrez <http://localhost:5173>, créez un compte : les 10 produits sénégalais 
 
 1. Créez un dépôt GitHub et poussez ce dossier (le fichier `.env` n'est PAS envoyé, il est dans `.gitignore`).
 2. Sur <https://app.netlify.com> : **Add new site → Import an existing project** → choisissez le dépôt.
-3. Les réglages sont déjà dans `netlify.toml` (build `q`, dossier `dist`).
+3. Les réglages sont déjà dans `netlify.toml` (build `npm run build`, dossier `dist`).
 4. **Site configuration → Environment variables** : ajoutez
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
@@ -72,12 +72,14 @@ Pour changer l'icône, remplacez les images de `public/icons/` (192, 512 et mask
 supabase/schema.sql      Tables + sécurité (à exécuter dans Supabase)
 netlify.toml             Build + redirection SPA
 src/lib/                 Client Supabase, authentification, formats FCFA
-src/pages/               Login, Ventes du jour, Bilan, Catalogue
+src/pages/               Login, Ventes du jour, Bilan, Dépenses
 src/components/           Icônes, cartes de stats, formulaire de vente, journal
 src/lib/stats.ts         Calculs du jour, filtres (testés)
 src/lib/csv.ts           Export CSV sécurisé (testé)
 src/lib/pdf.ts           Mini générateur de PDF (sans dépendance)
 src/lib/receipt.ts       Mise en page des reçus et factures PDF (testé)
+src/lib/offlineQueue.ts  File d'attente des ventes saisies sans réseau + envoi automatique
+src/lib/whatsapp.ts      Numéros WhatsApp et message de relance (testé)
 src/lib/useSales.ts      Lecture / écriture des ventes
 public/                  Icônes, manifest.webmanifest, sw.js (installation PWA)
 ```
@@ -89,4 +91,3 @@ public/                  Icônes, manifest.webmanifest, sw.js (installation PWA)
 - `npm run check` lance d'un coup les types (`typecheck`), le lint (`lint`) et les tests (`test`). La même vérification tourne automatiquement sur GitHub (`.github/workflows/ci.yml`).
 - Les calculs métier (FCFA, dates, marges, CSV) sont dans `src/lib/` et couverts par des tests (`*.test.ts`) : lancez `npm test` après toute modification de ces fichiers.
 - La politique de sécurité du navigateur (CSP) est dans `netlify.toml`. Si vous ajoutez un service externe (analytics, autre police…), ajoutez son domaine à la CSP, sinon il sera bloqué.
-# keuryayenogaye

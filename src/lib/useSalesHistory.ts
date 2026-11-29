@@ -1,22 +1,46 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchSales } from './queries'
 import { dayKey } from './format'
+import type { Product } from '../types'
 
 /**
- * Historique des 90 derniers jours, utilisé pour proposer en premier les produits les plus vendus
- * et pour suggérer les noms de clientes déjà saisis.
+ * Historique des 90 derniers jours. Il remplace le catalogue : les produits déjà vendus
+ * (avec leur dernier prix et coût) sont proposés à la saisie, les plus vendus d'abord,
+ * ainsi que les noms de clientes déjà saisis.
  */
+const CACHE_KEY = 'kb_history_cache'
+
+/** Dernière liste connue, gardée sur l'appareil : les suggestions restent disponibles sans réseau. */
+function readCache(): { products: Product[]; customers: string[] } {
+  try {
+    const v = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as { products?: Product[]; customers?: string[] } | null
+    return { products: Array.isArray(v?.products) ? v.products : [], customers: Array.isArray(v?.customers) ? v.customers : [] }
+  } catch {
+    return { products: [], customers: [] }
+  }
+}
+
 export function useSalesHistory() {
-  const [ranking, setRanking] = useState<Record<string, number>>({})
-  const [customers, setCustomers] = useState<string[]>([])
+  const [products, setProducts] = useState<Product[]>(() => readCache().products)
+  const [customers, setCustomers] = useState<string[]>(() => readCache().customers)
 
   const reload = useCallback(async () => {
     try {
-      const sales = await fetchSales(dayKey(-89), dayKey(0))
-      const qty: Record<string, number> = {}
+      const sales = await fetchSales(dayKey(-89), dayKey(0)) // du plus ancien au plus récent
+      const items = new Map<string, Product & { qty: number }>()
       const seen = new Map<string, { name: string; n: number }>()
       for (const s of sales) {
-        qty[s.product_name] = (qty[s.product_name] ?? 0) + s.qty
+        const key = s.product_name.trim().toLowerCase()
+        const p = items.get(key)
+        // le dernier prix / coût / catégorie utilisés l'emportent
+        items.set(key, {
+          id: key,
+          name: p?.name ?? s.product_name.trim(),
+          category: s.category,
+          price: s.unit_price,
+          cost: s.unit_cost,
+          qty: (p?.qty ?? 0) + s.qty,
+        })
         const name = s.customer?.trim()
         if (name) {
           const c = seen.get(name.toLowerCase()) ?? { name, n: 0 }
@@ -24,10 +48,19 @@ export function useSalesHistory() {
           seen.set(name.toLowerCase(), c)
         }
       }
-      setRanking(qty)
-      setCustomers([...seen.values()].sort((a, b) => b.n - a.n).map((c) => c.name))
+      const nextProducts = [...items.values()]
+        .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'fr'))
+        .map(({ qty: _qty, ...p }) => p)
+      const nextCustomers = [...seen.values()].sort((a, b) => b.n - a.n).map((c) => c.name)
+      setProducts(nextProducts)
+      setCustomers(nextCustomers)
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ products: nextProducts, customers: nextCustomers }))
+      } catch {
+        /* ignoré */
+      }
     } catch {
-      /* sans conséquence : on garde l'ordre alphabétique */
+      /* sans conséquence : la saisie reste libre */
     }
   }, [])
 
@@ -35,5 +68,5 @@ export function useSalesHistory() {
     reload()
   }, [reload])
 
-  return { ranking, customers, reload }
+  return { products, customers, reload }
 }

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useProducts } from '../lib/useProducts'
 import { useSales } from '../lib/useSales'
 import { useSalesHistory } from '../lib/useSalesHistory'
 import { buildSalesCsv, downloadCsv } from '../lib/csv'
@@ -19,16 +18,9 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
   const [docSale, setDocSale] = useState<Sale | null>(null)
 
   const { toast } = useFeedback()
-  const { products } = useProducts()
-  const { ranking, customers, reload: reloadHistory } = useSalesHistory()
+  const { products, customers, reload: reloadHistory } = useSalesHistory()
   const { sales, loading, error, save, softDelete, restore, settle } = useSales(day)
   const stats = useMemo(() => computeDayStats(sales), [sales])
-
-  // Produits les plus vendus (90 derniers jours) d'abord, puis ordre alphabétique
-  const sortedProducts = useMemo(
-    () => [...products].sort((a, b) => (ranking[b.name] ?? 0) - (ranking[a.name] ?? 0) || a.name.localeCompare(b.name, 'fr')),
-    [products, ranking],
-  )
 
   // Téléphone : le formulaire est un panneau plein écran ; on bloque le défilement de la page derrière
   useEffect(() => {
@@ -51,12 +43,18 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
   async function handleSubmit(row: SaleInput, editId: string | null) {
     const ok = await save(row, editId)
     if (ok) {
-      toast(editId ? 'Vente mise à jour' : `Vente enregistrée · ${fcfa(lineTotal(row))}`)
+      toast(
+        ok === 'queued'
+          ? `Vente gardée sur ce téléphone · ${fcfa(lineTotal(row))} — envoi dès le retour du réseau`
+          : editId
+            ? 'Vente mise à jour'
+            : `Vente enregistrée · ${fcfa(lineTotal(row))}`,
+      )
       setEditing(null)
       setSheetOpen(false)
-      if (!editId) reloadHistory()
+      reloadHistory()
     }
-    return ok
+    return Boolean(ok)
   }
 
   function handleEdit(s: Sale) {
@@ -82,7 +80,7 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
 
   function exportCSV() {
     if (sales.length === 0) return
-    downloadCsv(`kaissebeaute_sn_${day}.csv`, buildSalesCsv(sales))
+    downloadCsv(`keur_yaye_nogaye_${day}.csv`, buildSalesCsv(sales))
   }
 
   const today = dayKey(0)
@@ -111,7 +109,7 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
       {error && <p role="alert" className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3">{error}</p>}
 
       {/* Cartes stats */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <section className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         <StatCard
           label="Chiffre d'affaires"
           value={fcfa(stats.revenue)}
@@ -120,6 +118,7 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
           tone="terracotta"
         />
         <StatCard label="Produits vendus" value={stats.items} hint="Pots, flacons & soins" icon="bag" tone="amber" />
+        <div className="col-span-2 lg:col-span-1">
         <StatCard
           label="Reste à encaisser"
           value={fcfa(stats.outstanding)}
@@ -128,15 +127,7 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
           tone="violet"
           valueClass={stats.outstanding > 0 ? 'text-amber-700' : ''}
         />
-        <StatCard
-          label="Bénéfice estimé"
-          value={fcfa(stats.profit)}
-          hint={stats.revenue ? `Marge : ${Math.round((stats.profit / stats.revenue) * 100)} %` : 'Marge du jour'}
-          icon="leaf"
-          tone="karite"
-          valueClass="text-karite-600"
-          title="Calculé selon le coût d'achat renseigné, sinon marge de 45 %"
-        />
+        </div>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -160,7 +151,7 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
             </button>
           </div>
           <SaleForm
-            products={sortedProducts}
+            products={products}
             customers={customers}
             editing={editing}
             onSubmit={handleSubmit}

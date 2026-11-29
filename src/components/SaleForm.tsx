@@ -49,7 +49,7 @@ function fromSale(s: Sale): Form {
 const QUICK_VISIBLE = 8
 
 interface Props {
-  /** Produits déjà triés (les plus vendus d'abord) */
+  /** Produits déjà vendus récemment (les plus vendus d'abord), proposés pour aller plus vite */
   products: Product[]
   customers: string[]
   /** Vente en cours de modification (null = nouvelle vente) */
@@ -93,7 +93,7 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
   )
   const customerOptions = useMemo(() => customers.map((c) => ({ value: c })), [customers])
 
-  const { total, margin } = previewForm(form.qty, form.price, form.cost, form.discount, form.delivery)
+  const { total } = previewForm(form.qty, form.price, form.cost, form.discount, form.delivery)
   const paid = Math.max(0, Number(form.paid) || 0)
   const balance = form.partial ? Math.max(0, total - paid) : 0
 
@@ -144,16 +144,17 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
         </div>
       )}
 
+      {products.length > 0 && (
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-stone-500 uppercase tracking-wider">Ajout rapide</span>
+          <span className="text-xs font-semibold text-stone-500 uppercase tracking-wider">Déjà vendus</span>
           <select
-            aria-label="Filtrer l'ajout rapide par catégorie"
+            aria-label="Filtrer les produits déjà vendus par catégorie"
             value={quickCat}
             onChange={(e) => setQuickCat(e.target.value)}
             className="text-xs bg-terracotta-50 text-terracotta-700 px-2.5 py-1.5 rounded-lg border border-terracotta-100"
           >
-            <option value="ALL">Tous les soins</option>
+            <option value="ALL">Toutes catégories</option>
             {CATEGORIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
@@ -180,14 +181,15 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
           </button>
         )}
       </div>
+      )}
 
       <form onSubmit={submit} className="space-y-3.5">
         <div>
-          <label className="label" htmlFor="sale-name">Produit cosmétique *</label>
+          <label className="label" htmlFor="sale-name">Produit vendu *</label>
           <Combobox
             id="sale-name"
             required
-            placeholder="Tapez pour chercher un produit…"
+            placeholder="Nom du produit vendu"
             value={form.name}
             onChange={onNameChange}
             onSelect={(o) => {
@@ -281,17 +283,10 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
 
         {/* Total + bouton restent visibles en bas du panneau quand on fait défiler */}
         <div className="sticky bottom-0 -mx-5 px-5 pt-3 pb-1 bg-white/95 backdrop-blur border-t border-stone-100 space-y-2.5">
-          <div className="bg-cacao-900 text-white rounded-xl p-3.5 space-y-1.5">
+          <div className="bg-cacao-900 text-white rounded-xl p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-xs text-stone-300">Total à encaisser :</span>
               <span className="text-lg font-bold text-amber-400">{fcfa(total)}</span>
-            </div>
-            <div className="flex items-center justify-between border-t border-stone-700 pt-1.5 text-[11px]">
-              <span className="text-stone-400">Bénéfice estimé :</span>
-              <span className="font-semibold text-emerald-400">
-                {margin >= 0 ? '+' : ''}
-                {fcfa(margin)}
-              </span>
             </div>
           </div>
           <button type="submit" disabled={saving} className="btn-primary w-full !py-3.5 !text-base">

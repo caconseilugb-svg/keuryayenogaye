@@ -47,3 +47,17 @@ export function fetchExpenses(startDay: string, endDay: string): Promise<Expense
       .range(a, b) as unknown as Page<Expense>,
   )
 }
+
+/** Ventes non soldées (paiement partiel), tous jours confondus ; le reste à payer est calculé ensuite. */
+export function fetchUnpaid(): Promise<Sale[]> {
+  return fetchAll<Sale>((a, b) =>
+    supabase
+      .from('sales')
+      .select(SALE_COLUMNS)
+      .is('deleted_at', null)
+      .not('amount_paid', 'is', null)
+      .order('sold_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(a, b) as unknown as Page<Sale>,
+  )
+}

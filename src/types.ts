@@ -42,6 +42,8 @@ export interface Sale {
   delivery_fee: number
   /** Montant déjà encaissé ; null = payé en totalité */
   amount_paid: number | null
+  /** Vente enregistrée sans réseau, pas encore envoyée (uniquement côté application) */
+  pending?: boolean
 }
 
 export interface Expense {

@@ -92,7 +92,7 @@ export default function ExpensesPage() {
             </div>
             <div className="flex items-center gap-2">
               <input aria-label="Mois" type="month" value={month} max={dayKey(0).slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} className="px-3 py-2 rounded-xl border border-stone-200 text-xs bg-white" />
-              <button className="btn-ghost" onClick={() => expenses.length && downloadCsv(`kaissebeaute_depenses_${month}.csv`, buildExpensesCsv(expenses))}>
+              <button className="btn-ghost" onClick={() => expenses.length && downloadCsv(`keur_yaye_nogaye_depenses_${month}.csv`, buildExpensesCsv(expenses))}>
                 <Icon name="csv" className="w-4 h-4" /> CSV
               </button>
             </div>

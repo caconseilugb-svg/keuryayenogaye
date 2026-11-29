@@ -34,6 +34,14 @@ function Details({ s }: { s: Sale }) {
   )
 }
 
+function PendingBadge() {
+  return (
+    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800 border border-sky-200">
+      En attente d'envoi
+    </span>
+  )
+}
+
 function Balance({ s, onSettle }: { s: Sale; onSettle: (s: Sale) => void }) {
   const due = balanceOf(s)
   if (due <= 0) return null
@@ -42,9 +50,11 @@ function Balance({ s, onSettle }: { s: Sale; onSettle: (s: Sale) => void }) {
       <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
         Reste {fcfa(due)}
       </span>
-      <button onClick={() => onSettle(s)} className="text-[11px] font-semibold text-karite-600 hover:underline py-1 no-print">
-        Solder
-      </button>
+      {!s.pending && (
+        <button onClick={() => onSettle(s)} className="text-[11px] font-semibold text-karite-600 hover:underline py-1 no-print">
+          Solder
+        </button>
+      )}
     </span>
   )
 }
@@ -102,13 +112,14 @@ export default function SalesJournal({ sales, stats, loading, onEdit, onDelete, 
               <div className="text-right shrink-0">
                 <div className="font-bold text-sm">{fcfa(lineTotal(s))}</div>
                 <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${PAY_STYLE[s.payment]}`}>{s.payment}</span>
+                {s.pending && <div className="mt-1"><PendingBadge /></div>}
               </div>
             </div>
             <div className="flex items-center justify-between no-print">
               <Balance s={s} onSettle={onSettle} />
               <span className="flex gap-1 ml-auto">
-                <button onClick={() => onDocument(s)} className="text-xs font-medium text-terracotta-700 px-3 py-2 rounded-lg bg-terracotta-50" aria-label={`Reçu ou facture PDF : ${s.product_name}`}>Reçu</button>
-                <button onClick={() => onEdit(s)} className="text-xs font-medium text-stone-600 px-3 py-2 rounded-lg bg-stone-100">Modifier</button>
+                {!s.pending && <button onClick={() => onDocument(s)} className="text-xs font-medium text-terracotta-700 px-3 py-2 rounded-lg bg-terracotta-50" aria-label={`Reçu ou facture PDF : ${s.product_name}`}>Reçu</button>}
+                {!s.pending && <button onClick={() => onEdit(s)} className="text-xs font-medium text-stone-600 px-3 py-2 rounded-lg bg-stone-100">Modifier</button>}
                 <button onClick={() => onDelete(s)} className="text-xs font-medium text-rose-600 px-3 py-2 rounded-lg bg-rose-50">Supprimer</button>
               </span>
             </div>
@@ -145,12 +156,13 @@ export default function SalesJournal({ sales, stats, loading, onEdit, onDelete, 
                 <td className="py-3.5 px-4 text-right font-bold whitespace-nowrap">{fcfa(lineTotal(s))}</td>
                 <td className="py-3.5 px-4">
                   <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${PAY_STYLE[s.payment]}`}>{s.payment}</span>
+                  {s.pending && <div className="mt-1"><PendingBadge /></div>}
                   <div className="mt-1"><Balance s={s} onSettle={onSettle} /></div>
                 </td>
                 <td className="py-3.5 px-4 text-right whitespace-nowrap no-print">
-                  <button onClick={() => onDocument(s)} className="text-xs text-terracotta-700 font-semibold hover:underline mr-3" aria-label={`Reçu ou facture PDF : ${s.product_name}`}>Reçu / Facture</button>
-                  <button onClick={() => onEdit(s)} className="text-xs text-stone-500 hover:text-terracotta-600 mr-3">Modifier</button>
-                  <button onClick={() => onDelete(s)} className="text-xs text-stone-500 hover:text-rose-600">Supprimer</button>
+                  {!s.pending && <button onClick={() => onDocument(s)} className="text-xs font-medium text-terracotta-700 px-3 py-1.5 rounded-lg bg-terracotta-50 hover:bg-terracotta-100 mr-1.5" aria-label={`Reçu ou facture PDF : ${s.product_name}`}>Reçu / Facture</button>}
+                  {!s.pending && <button onClick={() => onEdit(s)} className="text-xs font-medium text-stone-700 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 mr-1.5">Modifier</button>}
+                  <button onClick={() => onDelete(s)} className="text-xs font-medium text-rose-600 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100">Supprimer</button>
                 </td>
               </tr>
             ))}

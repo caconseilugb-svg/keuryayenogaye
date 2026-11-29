@@ -107,11 +107,11 @@ export default function StatsPage({ onOpenDay }: { onOpenDay: (day: string) => v
 
   function exportSales() {
     const rows = sales.filter((s) => inDays(s.sold_at, period.start, period.end))
-    if (rows.length) downloadCsv(`kaissebeaute_ventes_${period.start}_${period.end}.csv`, buildSalesCsv(rows))
+    if (rows.length) downloadCsv(`keur_yaye_nogaye_ventes_${period.start}_${period.end}.csv`, buildSalesCsv(rows))
   }
   function exportExpenses() {
     const rows = expenses.filter((e) => e.spent_on >= period.start && e.spent_on <= period.end)
-    if (rows.length) downloadCsv(`kaissebeaute_depenses_${period.start}_${period.end}.csv`, buildExpensesCsv(rows))
+    if (rows.length) downloadCsv(`keur_yaye_nogaye_depenses_${period.start}_${period.end}.csv`, buildExpensesCsv(rows))
   }
 
   return (

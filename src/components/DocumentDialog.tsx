@@ -3,38 +3,18 @@ import { fcfa } from '../lib/format'
 import {
   buildDocumentPdf,
   computeTotals,
-  DEFAULT_SHOP,
   docFileName,
   docNumber,
   DOC_LABEL,
   downloadPdf,
   sharePdf,
   type DocKind,
-  type Shop,
 } from '../lib/receipt'
+import { loadShop, saveShop } from '../lib/shop'
 import { useFeedback } from './feedback'
+import ShopSettings from './ShopSettings'
 import { Icon } from './ui'
 import type { Sale } from '../types'
-
-const SHOP_KEY = 'kb_shop'
-
-function loadShop(): Shop {
-  try {
-    const raw = localStorage.getItem(SHOP_KEY)
-    if (raw) return { ...DEFAULT_SHOP, ...(JSON.parse(raw) as Partial<Shop>) }
-  } catch {
-    /* ignoré : valeurs par défaut */
-  }
-  return DEFAULT_SHOP
-}
-
-function saveShop(shop: Shop) {
-  try {
-    localStorage.setItem(SHOP_KEY, JSON.stringify(shop))
-  } catch {
-    /* ignoré */
-  }
-}
 
 interface Props {
   /** Vente choisie dans le journal */
@@ -48,7 +28,7 @@ interface Props {
 export default function DocumentDialog({ sale, daySales, onClose }: Props) {
   const { toast } = useFeedback()
   const [kind, setKind] = useState<DocKind>('receipt')
-  const [shop, setShop] = useState<Shop>(loadShop)
+  const [shop, setShop] = useState(loadShop)
   const [customer, setCustomer] = useState(sale.customer ?? '')
   const sameCustomer = useMemo(() => {
     const name = sale.customer?.trim().toLowerCase()
@@ -67,7 +47,10 @@ export default function DocumentDialog({ sale, daySales, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const setField = (k: keyof Shop, v: string) => setShop((s) => ({ ...s, [k]: v }))
+  function changeShop(next: typeof shop) {
+    setShop(next)
+    saveShop(next)
+  }
 
   function download() {
     saveShop(shop)
@@ -132,21 +115,9 @@ export default function DocumentDialog({ sale, daySales, onClose }: Props) {
         )}
 
         <details className="rounded-xl border border-stone-200 px-3 py-2">
-          <summary className="text-sm font-semibold cursor-pointer min-h-[2rem] flex items-center">Ma boutique (en-tête du document)</summary>
-          <div className="space-y-3 pt-2 pb-1">
-            <div>
-              <label className="label" htmlFor="shop-name">Nom</label>
-              <input id="shop-name" className="input" value={shop.name} onChange={(e) => setField('name', e.target.value)} />
-            </div>
-            <div>
-              <label className="label" htmlFor="shop-phone">Téléphone</label>
-              <input id="shop-phone" className="input" type="tel" inputMode="tel" placeholder="+221 77 000 00 00" value={shop.phone} onChange={(e) => setField('phone', e.target.value)} />
-            </div>
-            <div>
-              <label className="label" htmlFor="shop-address">Adresse</label>
-              <input id="shop-address" className="input" placeholder="Ex : Dakar, Almadies" value={shop.address} onChange={(e) => setField('address', e.target.value)} />
-            </div>
-            <p className="text-[11px] text-stone-500">Mémorisé sur cet appareil pour les prochains documents.</p>
+          <summary className="text-sm font-semibold cursor-pointer min-h-[2rem] flex items-center">Ma boutique, logo et numéros de paiement</summary>
+          <div className="pt-2 pb-1">
+            <ShopSettings shop={shop} onChange={changeShop} />
           </div>
         </details>
 

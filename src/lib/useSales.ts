@@ -1,17 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { dayRange, soldAtFor } from './format'
-import { friendlyError } from './errors'
+import { dayKey, dayRange, soldAtFor } from './format'
+import { friendlyError, isNetworkError } from './errors'
+import { addPending, getPending, getQueueUser, newId, onQueueChange, onQueueSynced, removePending, type PendingSale } from './offlineQueue'
 import { SALE_COLUMNS, type Sale, type SaleInput } from '../types'
+
+const toSale = (p: PendingSale): Sale => ({ ...p.row, id: p.id, sold_at: p.sold_at, pending: true })
+
+/** Résultat d'un enregistrement : true = envoyé, 'queued' = gardé sur l'appareil (pas de réseau), false = échec. */
+export type SaveResult = boolean | 'queued'
 
 /** Ventes d'une journée (YYYY-MM-DD) + création, modification, suppression (annulable), solde. */
 export function useSales(day: string) {
-  const [sales, setSales] = useState<Sale[]>([])
+  const [saved, setSaved] = useState<Sale[]>([])
+  const [pending, setPending] = useState<PendingSale[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   // Numéro de la dernière lecture : une réponse plus ancienne (changement de jour rapide) est ignorée
   const latest = useRef(0)
+  // Ventes en attente supprimées par l'utilisatrice (pour pouvoir annuler la suppression)
+  const removed = useRef(new Map<string, PendingSale>())
 
   const reload = useCallback(async () => {
     const id = ++latest.current
@@ -28,7 +37,7 @@ export function useSales(day: string) {
     if (error) setError(friendlyError(error.message))
     else {
       setError(null)
-      setSales(data as Sale[])
+      setSaved(data as Sale[])
     }
     setLoading(false)
   }, [day])
@@ -36,6 +45,25 @@ export function useSales(day: string) {
   useEffect(() => {
     reload()
   }, [reload])
+
+  // Ventes en attente d'envoi pour ce jour : affichées avec les autres, et rechargées quand elles partent
+  useEffect(() => {
+    const refresh = () => setPending(getPending().filter((p) => dayKey(0, new Date(p.sold_at)) === day))
+    refresh()
+    const offChange = onQueueChange(refresh)
+    const offSynced = onQueueSynced(() => {
+      reload()
+    })
+    return () => {
+      offChange()
+      offSynced()
+    }
+  }, [day, reload])
+
+  const sales = useMemo(
+    () => [...pending.map(toSale), ...saved].sort((a, b) => b.sold_at.localeCompare(a.sold_at)),
+    [pending, saved],
+  )
 
   /** Exécute une écriture, affiche l'erreur éventuelle, recharge, et renvoie true en cas de succès. */
   const run = useCallback(
@@ -52,22 +80,59 @@ export function useSales(day: string) {
   )
 
   const save = useCallback(
-    (row: SaleInput, editId: string | null) =>
-      run(
-        editId
-          ? supabase.from('sales').update(row).eq('id', editId)
-          : supabase.from('sales').insert({ ...row, sold_at: soldAtFor(day) }),
-      ),
-    [day, run],
+    async (row: SaleInput, editId: string | null): Promise<SaveResult> => {
+      if (editId) return run(supabase.from('sales').update(row).eq('id', editId))
+
+      // Nouvelle vente : identifiant créé ici, pour qu'un renvoi ne crée jamais de doublon
+      const id = newId()
+      const sold_at = soldAtFor(day)
+      const user = getQueueUser()
+      const keepOnDevice = () => {
+        if (!user) return false
+        addPending({ id, user_id: user, sold_at, row })
+        return true
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine && keepOnDevice()) return 'queued'
+
+      const { error } = await supabase.from('sales').insert({ ...row, id, sold_at })
+      if (!error) {
+        await reload()
+        return true
+      }
+      if (isNetworkError(error.message) && keepOnDevice()) return 'queued'
+      setError(friendlyError(error.message))
+      return false
+    },
+    [day, run, reload],
   )
 
   /** Suppression « douce » : la vente peut être récupérée avec restore(). */
   const softDelete = useCallback(
-    (id: string) => run(supabase.from('sales').update({ deleted_at: new Date().toISOString() }).eq('id', id)),
-    [run],
+    async (id: string) => {
+      const waiting = pending.find((p) => p.id === id)
+      if (waiting) {
+        removed.current.set(id, waiting)
+        removePending(id)
+        return true
+      }
+      return run(supabase.from('sales').update({ deleted_at: new Date().toISOString() }).eq('id', id))
+    },
+    [pending, run],
   )
 
-  const restore = useCallback((id: string) => run(supabase.from('sales').update({ deleted_at: null }).eq('id', id)), [run])
+  const restore = useCallback(
+    async (id: string) => {
+      const waiting = removed.current.get(id)
+      if (waiting) {
+        removed.current.delete(id)
+        addPending(waiting)
+        return true
+      }
+      return run(supabase.from('sales').update({ deleted_at: null }).eq('id', id))
+    },
+    [run],
+  )
 
   /** Marque la vente comme payée en totalité. */
   const settle = useCallback((id: string) => run(supabase.from('sales').update({ amount_paid: null }).eq('id', id)), [run])

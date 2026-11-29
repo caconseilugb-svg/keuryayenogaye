@@ -1,21 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './lib/auth'
 import { isConfigured, supabase } from './lib/supabase'
 import { useInstall } from './lib/useInstall'
+import { flushPending, getPending, onQueueChange, onQueueSynced } from './lib/offlineQueue'
 import { Icon } from './components/ui'
 import Login from './pages/Login'
 import SalesPage from './pages/SalesPage'
 import StatsPage from './pages/StatsPage'
-import CatalogPage from './pages/CatalogPage'
 import ExpensesPage from './pages/ExpensesPage'
+import UnpaidPage from './pages/UnpaidPage'
 
-type Tab = 'sales' | 'stats' | 'catalog' | 'expenses'
+type Tab = 'sales' | 'unpaid' | 'stats' | 'expenses'
 
-const TABS: { id: Tab; label: string; short: string; icon: 'sales' | 'chart' | 'catalog' | 'wallet' }[] = [
+const TABS: { id: Tab; label: string; short: string; icon: 'sales' | 'chart' | 'wallet' | 'users' }[] = [
   { id: 'sales', label: 'Ventes du jour', short: 'Ventes', icon: 'sales' },
+  { id: 'unpaid', label: 'Impayés', short: 'Impayés', icon: 'users' },
   { id: 'stats', label: 'Bilan & Statistiques', short: 'Bilan', icon: 'chart' },
   { id: 'expenses', label: 'Dépenses', short: 'Dépenses', icon: 'wallet' },
-  { id: 'catalog', label: 'Catalogue', short: 'Catalogue', icon: 'catalog' },
 ]
 
 function SetupHelp() {
@@ -34,23 +35,63 @@ function SetupHelp() {
   )
 }
 
-/** Bandeau affiché quand l'appareil n'a plus de réseau : évite de croire qu'une vente est enregistrée. */
-function OfflineBanner() {
+/**
+ * Bandeau d'état du réseau + envoi automatique des ventes gardées sur l'appareil.
+ * L'envoi est tenté au retour du réseau, toutes les 30 secondes, et à la demande.
+ */
+function StatusBanner() {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+  const [waiting, setWaiting] = useState(() => getPending().length)
+  const [sending, setSending] = useState(false)
+
+  const send = useCallback(async () => {
+    setSending(true)
+    await flushPending()
+    setWaiting(getPending().length)
+    setSending(false)
+  }, [])
+
   useEffect(() => {
-    const up = () => setOnline(true)
+    const refresh = () => setWaiting(getPending().length)
+    const up = () => {
+      setOnline(true)
+      send()
+    }
     const down = () => setOnline(false)
     window.addEventListener('online', up)
     window.addEventListener('offline', down)
+    const offChange = onQueueChange(refresh)
+    const offSynced = onQueueSynced(refresh)
+    refresh()
+    send()
+    const timer = setInterval(() => {
+      if (getPending().length > 0) send()
+    }, 30_000)
     return () => {
       window.removeEventListener('online', up)
       window.removeEventListener('offline', down)
+      offChange()
+      offSynced()
+      clearInterval(timer)
     }
-  }, [])
-  if (online) return null
+  }, [send])
+
+  if (online && waiting === 0) return null
   return (
-    <div role="alert" className="no-print bg-amber-100 text-amber-900 text-xs font-semibold text-center px-4 py-2 border-b border-amber-200">
-      Pas de connexion internet : les ventes ne peuvent pas être enregistrées pour le moment.
+    <div role="status" className="no-print bg-amber-100 text-amber-900 text-xs font-semibold text-center px-4 py-2 border-b border-amber-200">
+      {!online ? (
+        <>
+          Pas de connexion internet : vous pouvez continuer à enregistrer des ventes, elles seront envoyées au retour du réseau.
+          {waiting > 0 && ` (${waiting} en attente)`}
+        </>
+      ) : (
+        <>
+          {waiting} vente(s) en attente d'envoi.{' '}
+          <button onClick={send} disabled={sending} className="underline font-bold disabled:opacity-60">
+            {sending ? 'Envoi…' : 'Envoyer maintenant'}
+          </button>
+        </>
+      )}
     </div>
   )
 }
@@ -80,7 +121,7 @@ function InstallBanner() {
     <div className="card no-print p-3.5 flex items-center gap-3 border-terracotta-100 bg-gradient-to-r from-terracotta-50 to-white">
       <img src="/icons/icon-192.png" alt="" className="w-11 h-11 rounded-xl shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold leading-tight">Installer KaisseBeauté</p>
+        <p className="text-sm font-bold leading-tight">Installer Keur Yaye Nogaye</p>
         {canInstall ? (
           <p className="text-xs text-stone-500">Accès direct depuis l'écran d'accueil, comme une vraie application.</p>
         ) : (
@@ -102,7 +143,7 @@ function InstallBanner() {
 }
 
 export default function App() {
-  const { session, loading } = useAuth()
+  const { session, offlineUser, loading } = useAuth()
   const [tab, setTab] = useState<Tab>('sales')
   const [openDay, setOpenDay] = useState<string | null>(null)
 
@@ -113,9 +154,9 @@ export default function App() {
         <img src="/icons/icon-192.png" alt="" className="w-16 h-16 rounded-2xl animate-pulse" />
       </div>
     )
-  if (!session) return <Login />
+  if (!session && !offlineUser) return <Login />
 
-  const email = session.user.email ?? ''
+  const email = session?.user.email ?? offlineUser?.email ?? ''
 
   // Navigation par les onglets : on repart toujours d'« Aujourd'hui » (le jour choisi depuis le Bilan n'est valable qu'une fois)
   function goTab(next: Tab) {
@@ -131,10 +172,10 @@ export default function App() {
           <div className="flex items-center gap-3 min-w-0">
             <img src="/icons/icon-192.png" alt="" className="w-9 h-9 rounded-xl shadow-md" />
             <div className="min-w-0">
-              <h1 className="font-extrabold text-lg leading-none tracking-tight">
-                Kaisse<span className="text-amber-400">Beauté</span>
+              <h1 className="font-extrabold text-[13px] sm:text-base leading-tight tracking-tight">
+                KEUR YAYE NOGAYE <span className="text-amber-400">COSMATIQUE</span>
               </h1>
-              <p className="text-[11px] text-stone-400 mt-1 hidden sm:block">Suivi quotidien — Cosmétiques & Soins</p>
+              <p className="text-[11px] text-stone-400 mt-0.5 hidden sm:block">Suivi quotidien — Cosmétiques & Soins</p>
             </div>
           </div>
 
@@ -168,7 +209,7 @@ export default function App() {
           </div>
         </div>
       </header>
-      <OfflineBanner />
+      <StatusBanner />
 
       <main className="flex-grow max-w-7xl w-full mx-auto px-4 py-5 sm:py-6 space-y-5 sm:space-y-6 pb-28 md:pb-10">
         <InstallBanner />
@@ -181,8 +222,8 @@ export default function App() {
             }}
           />
         )}
+        {tab === 'unpaid' && <UnpaidPage />}
         {tab === 'expenses' && <ExpensesPage />}
-        {tab === 'catalog' && <CatalogPage />}
       </main>
 
       {/* Barre d'onglets du bas (téléphone) */}

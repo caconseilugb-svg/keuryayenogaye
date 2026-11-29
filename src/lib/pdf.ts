@@ -94,6 +94,39 @@ function escapeText(text: string): string {
 const num = (n: number) => (Math.round(n * 100) / 100).toString()
 const color = ([r, g, b]: Rgb) => `${num(r / 255)} ${num(g / 255)} ${num(b / 255)}`
 
+/** Image JPEG à intégrer dans le PDF (le fichier JPEG tel quel, sans recompression). */
+export interface PdfImage {
+  data: Uint8Array
+  width: number
+  height: number
+  components: number
+}
+
+/** Lit la taille et le nombre de composantes d'un JPEG ; null si ce n'est pas un JPEG exploitable. */
+export function jpegInfo(bytes: Uint8Array): { width: number; height: number; components: number } | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
+  let i = 2
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) {
+      i++
+      continue
+    }
+    const marker = bytes[i + 1]
+    if (marker === 0xff) {
+      i++
+      continue
+    }
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const height = (bytes[i + 5] << 8) | bytes[i + 6]
+      const width = (bytes[i + 7] << 8) | bytes[i + 8]
+      const components = bytes[i + 9]
+      return width > 0 && height > 0 && (components === 1 || components === 3) ? { width, height, components } : null
+    }
+    i += 2 + ((bytes[i + 2] << 8) | bytes[i + 3])
+  }
+  return null
+}
+
 /** Une page : l'origine (0, 0) est en HAUT à gauche, y augmente vers le bas (plus simple à raisonner). */
 export class PdfPage {
   ops: string[] = []
@@ -108,6 +141,11 @@ export class PdfPage {
     )
   }
 
+  /** Dessine l'image du document (celle passée à buildPdf) dans le rectangle donné. */
+  image(x: number, y: number, w: number, h: number) {
+    this.ops.push(`q ${num(w)} 0 0 ${num(h)} ${num(x)} ${num(PAGE_H - y - h)} cm /Im1 Do Q`)
+  }
+
   rect(x: number, y: number, w: number, h: number, fill: Rgb) {
     this.ops.push(`${color(fill)} rg ${num(x)} ${num(PAGE_H - y - h)} ${num(w)} ${num(h)} re f`)
   }
@@ -118,24 +156,33 @@ export class PdfPage {
 }
 
 /** Assemble les pages en un fichier PDF (octets). */
-export function buildPdf(pages: PdfPage[], info: { title: string; author?: string }): Uint8Array {
+export function buildPdf(pages: PdfPage[], info: { title: string; author?: string }, image?: PdfImage): Uint8Array {
   const objects: string[] = []
   const add = (body: string) => objects.push(body) // l'objet n° i est objects[i - 1]
 
   // 1 catalogue, 2 pages, 3 et 4 polices, 5 infos ; puis (page, contenu) pour chaque page
   const pageIds = pages.map((_, i) => 6 + i * 2)
+  const imageId = image ? 6 + pages.length * 2 : 0
   add('<< /Type /Catalog /Pages 2 0 R >>')
   add(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`)
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>')
-  add(`<< /Title (${escapeText(info.title)}) /Author (${escapeText(info.author ?? '')}) /Producer (KaisseBeauté) >>`)
+  add(`<< /Title (${escapeText(info.title)}) /Author (${escapeText(info.author ?? '')}) /Producer (Keur Yaye Nogaye) >>`)
   pages.forEach((p, i) => {
     const content = p.ops.join('\n')
     add(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(PAGE_W)} ${num(PAGE_H)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageIds[i] + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(PAGE_W)} ${num(PAGE_H)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${imageId ? ` /XObject << /Im1 ${imageId} 0 R >>` : ''} >> /Contents ${pageIds[i] + 1} 0 R >>`,
     )
     add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
   })
+
+  if (image) {
+    let bin = ''
+    for (let i = 0; i < image.data.length; i += 8192) bin += String.fromCharCode(...image.data.subarray(i, i + 8192))
+    add(
+      `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /${image.components === 1 ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.data.length} >>\nstream\n${bin}\nendstream`,
+    )
+  }
 
   let out = '%PDF-1.4\n'
   const offsets: number[] = []
