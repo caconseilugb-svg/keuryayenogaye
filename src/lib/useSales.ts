@@ -107,6 +107,31 @@ export function useSales(day: string) {
     [day, run, reload],
   )
 
+  /** Enregistre plusieurs produits d'un coup (une commande) : tout est envoyé en une seule requête. */
+  const saveMany = useCallback(
+    async (rows: SaleInput[]): Promise<SaveResult> => {
+      const sold_at = soldAtFor(day)
+      const items = rows.map((row) => ({ id: newId(), row }))
+      const user = getQueueUser()
+      const keepOnDevice = () => {
+        if (!user) return false
+        items.forEach((i) => addPending({ id: i.id, user_id: user, sold_at, row: i.row }))
+        return true
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine && keepOnDevice()) return 'queued'
+
+      const { error } = await supabase.from('sales').insert(items.map((i) => ({ ...i.row, id: i.id, sold_at })))
+      if (!error) {
+        await reload()
+        return true
+      }
+      if (isNetworkError(error.message) && keepOnDevice()) return 'queued'
+      setError(friendlyError(error.message))
+      return false
+    },
+    [day, reload],
+  )
+
   /** Suppression « douce » : la vente peut être récupérée avec restore(). */
   const softDelete = useCallback(
     async (id: string) => {
@@ -137,5 +162,5 @@ export function useSales(day: string) {
   /** Marque la vente comme payée en totalité. */
   const settle = useCallback((id: string) => run(supabase.from('sales').update({ amount_paid: null }).eq('id', id)), [run])
 
-  return { sales, loading, error, clearError: () => setError(null), save, softDelete, restore, settle }
+  return { sales, loading, error, clearError: () => setError(null), save, saveMany, softDelete, restore, settle }
 }

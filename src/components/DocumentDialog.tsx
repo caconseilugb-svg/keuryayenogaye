@@ -79,7 +79,7 @@ export default function DocumentDialog({ sale, daySales, onClose }: Props) {
         aria-modal="true"
         aria-labelledby="doc-title"
         onClick={(e) => e.stopPropagation()}
-        className="card w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-b-none sm:rounded-b-2xl p-5 space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        className="card bg-white shadow-2xl w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-b-none sm:rounded-b-2xl p-5 space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
       >
         <div className="flex items-center justify-between">
           <h2 id="doc-title" className="font-bold">Reçu ou facture PDF</h2>

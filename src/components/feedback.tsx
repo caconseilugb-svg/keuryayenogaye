@@ -105,7 +105,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="confirm-title"
-            className="card w-full max-w-sm p-5 space-y-3"
+            className="card bg-white shadow-2xl w-full max-w-sm p-5 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="confirm-title" className="font-bold">{dialog.title}</h2>

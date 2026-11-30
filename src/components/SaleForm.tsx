@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { fcfa, lineTotal } from '../lib/format'
-import { previewForm } from '../lib/stats'
 import Combobox from './Combobox'
 import { CATEGORIES, CHANNELS, PAYMENTS, type Channel, type Payment, type Product, type Sale, type SaleInput } from '../types'
 
@@ -24,6 +23,18 @@ const EMPTY: Form = {
   name: '', category: CATEGORIES[0], payment: 'Wave', qty: '1', price: '', cost: '',
   discount: '', delivery: '', customer: '', channel: '', note: '', partial: false, paid: '',
 }
+
+/** Un produit déjà saisi dans la commande en cours (panier) */
+interface CartLine {
+  name: string
+  category: string
+  qty: number
+  price: number
+  cost: number | null
+  discount: number
+}
+
+const cartLineTotal = (l: CartLine) => Math.max(0, l.qty * l.price - l.discount)
 
 const numText = (n: number | null | undefined) => (n ? String(n) : '')
 
@@ -55,17 +66,21 @@ interface Props {
   /** Vente en cours de modification (null = nouvelle vente) */
   editing: Sale | null
   onSubmit: (row: SaleInput, editId: string | null) => Promise<boolean>
+  /** Enregistre plusieurs produits d'un coup (une commande complète) */
+  onSubmitMany: (rows: SaleInput[]) => Promise<boolean>
   onCancelEdit: () => void
 }
 
-export default function SaleForm({ products, customers, editing, onSubmit, onCancelEdit }: Props) {
+export default function SaleForm({ products, customers, editing, onSubmit, onSubmitMany, onCancelEdit }: Props) {
   const [form, setForm] = useState<Form>(EMPTY)
   const [saving, setSaving] = useState(false)
   const [quickCat, setQuickCat] = useState('ALL')
   const [showAll, setShowAll] = useState(false)
+  const [cart, setCart] = useState<CartLine[]>([])
 
   useEffect(() => {
     setForm(editing ? fromSale(editing) : EMPTY)
+    setCart([])
   }, [editing])
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -93,41 +108,74 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
   )
   const customerOptions = useMemo(() => customers.map((c) => ({ value: c })), [customers])
 
-  const { total } = previewForm(form.qty, form.price, form.cost, form.discount, form.delivery)
+  // Produit en cours de saisie (compte seulement s'il a un nom et un prix)
+  const hasCurrent = form.name.trim() !== '' && form.price !== ''
+  const currentLine: CartLine | null = hasCurrent
+    ? {
+        name: form.name.trim(),
+        category: form.category,
+        qty: Math.max(1, parseInt(form.qty) || 1),
+        price: Math.max(0, Math.round(Number(form.price) || 0)),
+        cost: form.cost === '' ? null : Math.max(0, Math.round(Number(form.cost) || 0)),
+        discount: Math.max(0, Math.round(Number(form.discount) || 0)),
+      }
+    : null
+  const lines = currentLine ? [...cart, currentLine] : cart
+  const delivery = Math.max(0, Math.round(Number(form.delivery) || 0))
+  // La livraison est facturée une seule fois pour toute la commande
+  const total = lines.reduce((t, l) => t + cartLineTotal(l), 0) + (lines.length > 0 ? delivery : 0)
   const paid = Math.max(0, Number(form.paid) || 0)
   const balance = form.partial ? Math.max(0, total - paid) : 0
+  const multi = !editing && lines.length > 1
+
+  /** Garde le produit en cours dans la commande et prépare la saisie du suivant (même cliente). */
+  function addToCart() {
+    if (!currentLine) return
+    setCart((c) => [...c, currentLine])
+    setForm((f) => ({ ...f, name: '', category: CATEGORIES[0], qty: '1', price: '', cost: '', discount: '' }))
+    document.getElementById('sale-name')?.focus()
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const price = Math.round(Number(form.price))
-    if (!form.name.trim() || !(price >= 0)) return
-    const qty = Math.max(1, parseInt(form.qty) || 1)
-    const discount = Math.max(0, Math.round(Number(form.discount) || 0))
-    const delivery_fee = Math.max(0, Math.round(Number(form.delivery) || 0))
-    const rowTotal = lineTotal({ qty, unit_price: price, discount, delivery_fee })
+    if (lines.length === 0) return
+    const common = {
+      payment: form.payment,
+      note: form.note.trim() || null,
+      customer: form.customer.trim() || null,
+      channel: form.channel === '' ? null : form.channel,
+    }
+    // Paiement partiel : l'argent reçu est réparti sur les produits dans l'ordre, le reste est « à payer »
+    let remaining = form.partial ? Math.round(paid) : 0
+    const rows: SaleInput[] = lines.map((l, i) => {
+      const delivery_fee = i === 0 ? delivery : 0
+      const rowTotal = lineTotal({ qty: l.qty, unit_price: l.price, discount: l.discount, delivery_fee })
+      let amount_paid: number | null = null
+      if (form.partial && total > paid) {
+        const part = Math.min(remaining, rowTotal)
+        remaining -= part
+        amount_paid = part >= rowTotal ? null : part
+      }
+      return {
+        ...common,
+        product_name: l.name,
+        category: l.category,
+        qty: l.qty,
+        unit_price: l.price,
+        unit_cost: l.cost,
+        discount: l.discount,
+        delivery_fee,
+        amount_paid,
+      }
+    })
 
     setSaving(true)
-    const ok = await onSubmit(
-      {
-        product_name: form.name.trim(),
-        category: form.category,
-        qty,
-        unit_price: price,
-        unit_cost: form.cost === '' ? null : Math.round(Number(form.cost)),
-        payment: form.payment,
-        note: form.note.trim() || null,
-        customer: form.customer.trim() || null,
-        channel: form.channel === '' ? null : form.channel,
-        discount,
-        delivery_fee,
-        // paiement partiel : on mémorise le montant reçu ; s'il couvre tout le total, la vente est « payée »
-        amount_paid: form.partial && paid < rowTotal ? Math.round(paid) : null,
-      },
-      editing?.id ?? null,
-    )
+    const ok = editing ? await onSubmit(rows[0], editing.id) : rows.length === 1 ? await onSubmit(rows[0], null) : await onSubmitMany(rows)
     setSaving(false)
+    if (!ok) return
+    setCart([])
     // Nouvelle vente : on garde le moyen de paiement et le canal (souvent identiques d'une vente à l'autre)
-    if (ok) setForm(editing ? EMPTY : { ...EMPTY, payment: form.payment, channel: form.channel })
+    setForm(editing ? EMPTY : { ...EMPTY, payment: form.payment, channel: form.channel })
   }
 
   const byCategory = quickCat === 'ALL' ? products : products.filter((p) => p.category === quickCat)
@@ -184,11 +232,53 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
       )}
 
       <form onSubmit={submit} className="space-y-3.5">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label" htmlFor="sale-customer">Cliente</label>
+            <Combobox id="sale-customer" placeholder="Ex : Awa" value={form.customer} onChange={(v) => set('customer', v)} options={customerOptions} />
+          </div>
+          <div>
+            <label className="label" htmlFor="sale-channel">Canal de vente</label>
+            <select id="sale-channel" className="input" value={form.channel} onChange={(e) => set('channel', e.target.value as Channel | '')}>
+              <option value="">— Non précisé —</option>
+              {CHANNELS.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {cart.length > 0 && (
+          <div className="rounded-xl border border-terracotta-100 bg-terracotta-50/50 p-3 space-y-2">
+            <p className="text-xs font-bold text-terracotta-700">
+              Commande{form.customer.trim() ? ` de ${form.customer.trim()}` : ''} · {cart.length} produit(s) déjà ajouté(s)
+            </p>
+            <ul className="divide-y divide-terracotta-100">
+              {cart.map((l, i) => (
+                <li key={i} className="flex items-center justify-between gap-2 py-1.5 text-xs">
+                  <span className="min-w-0 truncate">
+                    <span className="font-semibold">{l.name}</span> <span className="text-stone-500">× {l.qty}</span>
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    <strong>{fcfa(cartLineTotal(l))}</strong>
+                    <button
+                      type="button"
+                      onClick={() => setCart((c) => c.filter((_, k) => k !== i))}
+                      aria-label={`Retirer ${l.name} de la commande`}
+                      className="text-rose-600 font-bold px-2.5 py-1.5 rounded-lg hover:bg-rose-50"
+                    >
+                      ×
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div>
           <label className="label" htmlFor="sale-name">Produit vendu *</label>
           <Combobox
             id="sale-name"
-            required
+            required={cart.length === 0}
             placeholder="Nom du produit vendu"
             value={form.name}
             onChange={onNameChange}
@@ -228,7 +318,7 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
           </div>
           <div>
             <label className="label" htmlFor="sale-price">Prix vente (FCFA) *</label>
-            <input id="sale-price" className="input" type="number" inputMode="numeric" min={0} step={50} required value={form.price} onChange={(e) => set('price', e.target.value)} />
+            <input id="sale-price" className="input" type="number" inputMode="numeric" min={0} step={50} required={cart.length === 0 || form.name.trim() !== ''} value={form.price} onChange={(e) => set('price', e.target.value)} />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -237,23 +327,8 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
             <input id="sale-discount" className="input" type="number" inputMode="numeric" min={0} step={50} placeholder="0" value={form.discount} onChange={(e) => set('discount', e.target.value)} />
           </div>
           <div>
-            <label className="label" htmlFor="sale-delivery">Livraison facturée</label>
+            <label className="label" htmlFor="sale-delivery">Livraison (commande)</label>
             <input id="sale-delivery" className="input" type="number" inputMode="numeric" min={0} step={50} placeholder="0" value={form.delivery} onChange={(e) => set('delivery', e.target.value)} />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label" htmlFor="sale-customer">Cliente</label>
-            <Combobox id="sale-customer" placeholder="Ex : Awa" value={form.customer} onChange={(v) => set('customer', v)} options={customerOptions} />
-          </div>
-          <div>
-            <label className="label" htmlFor="sale-channel">Canal de vente</label>
-            <select id="sale-channel" className="input" value={form.channel} onChange={(e) => set('channel', e.target.value as Channel | '')}>
-              <option value="">— Non précisé —</option>
-              {CHANNELS.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -266,6 +341,17 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
             <input id="sale-note" className="input" placeholder="Ex : livraison Almadies" value={form.note} onChange={(e) => set('note', e.target.value)} />
           </div>
         </div>
+
+        {!editing && (
+          <button
+            type="button"
+            onClick={addToCart}
+            disabled={!currentLine}
+            className="btn-ghost w-full justify-center !py-3 !text-sm !text-terracotta-700 border-dashed disabled:opacity-50"
+          >
+            + Ajouter ce produit et en saisir un autre
+          </button>
+        )}
 
         <div className="rounded-xl border border-stone-200 p-3 space-y-2.5">
           <label className="flex items-center gap-3 text-sm font-medium min-h-[2.5rem]">
@@ -285,12 +371,12 @@ export default function SaleForm({ products, customers, editing, onSubmit, onCan
         <div className="sticky bottom-0 -mx-5 px-5 pt-3 pb-1 bg-white/95 backdrop-blur border-t border-stone-100 space-y-2.5">
           <div className="bg-cacao-900 text-white rounded-xl p-3.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-stone-300">Total à encaisser :</span>
+              <span className="text-xs text-stone-300">{multi ? `Total de la commande (${lines.length} produits) :` : 'Total à encaisser :'}</span>
               <span className="text-lg font-bold text-amber-400">{fcfa(total)}</span>
             </div>
           </div>
           <button type="submit" disabled={saving} className="btn-primary w-full !py-3.5 !text-base">
-            {saving ? 'Enregistrement…' : editing ? 'Mettre à jour la vente' : 'Encaisser la vente'}
+            {saving ? 'Enregistrement…' : editing ? 'Mettre à jour la vente' : multi ? `Encaisser les ${lines.length} produits` : 'Encaisser la vente'}
           </button>
         </div>
       </form>

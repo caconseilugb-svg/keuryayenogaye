@@ -5,7 +5,7 @@ import { dayKey, fcfa, shortDay } from '../lib/format'
 import { eachDay, MAX_DAYS, PERIOD_LABELS, pctChange, previousPeriod, resolvePeriod, type PeriodId } from '../lib/periods'
 import { aggregatePeriod } from '../lib/stats'
 import { buildExpensesCsv, buildSalesCsv, downloadCsv } from '../lib/csv'
-import { Icon, StatCard } from '../components/ui'
+import { Icon, Skeleton, StatCard } from '../components/ui'
 import { PAYMENTS, type Expense, type Sale } from '../types'
 
 const COLORS = ['#b3573c', '#5c7c54', '#d97706', '#7c3aed', '#0284c7', '#db2777']
@@ -103,7 +103,6 @@ export default function StatsPage({ onOpenDay }: { onOpenDay: (day: string) => v
 
   const maxDay = Math.max(1, ...cur.perDay.map((d) => d.total))
   const dense = period.days > 14
-  const margin = cur.revenue ? Math.round((cur.grossProfit / cur.revenue) * 100) : 0
 
   function exportSales() {
     const rows = sales.filter((s) => inDays(s.sold_at, period.start, period.end))
@@ -150,25 +149,13 @@ export default function StatsPage({ onOpenDay }: { onOpenDay: (day: string) => v
       </div>
 
       {error && <p role="alert" className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3">{error}</p>}
-      {loading && <p className="text-sm text-stone-500">Chargement…</p>}
+      {loading && <div className="card"><Skeleton rows={4} /></div>}
 
       {!loading && (
         <>
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <section className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             <StatCard label="Chiffre d'affaires" value={fcfa(cur.revenue)} hint={delta(pctChange(cur.revenue, before.revenue))} icon="coins" tone="terracotta" />
-            <StatCard label="Bénéfice brut" value={fcfa(cur.grossProfit)} hint={`Marge : ${margin} %`} icon="leaf" tone="karite" valueClass="text-karite-600" title="Ventes moins le coût d'achat (marge de 45 % si le coût est vide)" />
             <StatCard label="Dépenses" value={fcfa(cur.expensesTotal)} hint={delta(pctChange(cur.expensesTotal, before.expensesTotal))} icon="wallet" tone="amber" />
-            <StatCard
-              label="Bénéfice net"
-              value={fcfa(cur.netProfit)}
-              hint={delta(pctChange(cur.netProfit, before.netProfit))}
-              icon="chart"
-              tone="violet"
-              valueClass={cur.netProfit < 0 ? 'text-rose-600' : 'text-karite-600'}
-              title="Bénéfice brut moins les dépenses de la période"
-            />
-          </section>
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard label="Ventes" value={cur.count} hint="Lignes enregistrées" icon="sales" tone="terracotta" />
             <StatCard label="Produits vendus" value={cur.items} hint="Pots, flacons & soins" icon="bag" tone="amber" />
             <StatCard label="Panier moyen" value={fcfa(cur.avg)} hint="Par vente" icon="coins" tone="violet" />

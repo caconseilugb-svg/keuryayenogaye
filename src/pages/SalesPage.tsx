@@ -19,7 +19,7 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
 
   const { toast } = useFeedback()
   const { products, customers, reload: reloadHistory } = useSalesHistory()
-  const { sales, loading, error, save, softDelete, restore, settle } = useSales(day)
+  const { sales, loading, error, save, saveMany, softDelete, restore, settle } = useSales(day)
   const stats = useMemo(() => computeDayStats(sales), [sales])
 
   // Téléphone : le formulaire est un panneau plein écran ; on bloque le défilement de la page derrière
@@ -49,6 +49,22 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
           : editId
             ? 'Vente mise à jour'
             : `Vente enregistrée · ${fcfa(lineTotal(row))}`,
+      )
+      setEditing(null)
+      setSheetOpen(false)
+      reloadHistory()
+    }
+    return Boolean(ok)
+  }
+
+  async function handleSubmitMany(rows: SaleInput[]) {
+    const ok = await saveMany(rows)
+    if (ok) {
+      const sum = rows.reduce((t, r) => t + lineTotal(r), 0)
+      toast(
+        ok === 'queued'
+          ? `${rows.length} produits gardés sur ce téléphone · ${fcfa(sum)} — envoi dès le retour du réseau`
+          : `${rows.length} produits enregistrés · ${fcfa(sum)}`,
       )
       setEditing(null)
       setSheetOpen(false)
@@ -110,19 +126,22 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
 
       {/* Cartes stats */}
       <section className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-        <StatCard
-          label="Chiffre d'affaires"
-          value={fcfa(stats.revenue)}
-          hint={stats.topPayment ? `Top : ${stats.topPayment}` : 'Aucune vente'}
-          icon="coins"
-          tone="terracotta"
-        />
+        <div className="col-span-2 lg:col-span-1 h-full">
+          <StatCard
+            featured
+            label="Chiffre d'affaires"
+            value={fcfa(stats.revenue)}
+            hint={stats.topPayment ? `Top : ${stats.topPayment}` : 'Aucune vente'}
+            icon="coins"
+            tone="terracotta"
+          />
+        </div>
         <StatCard label="Produits vendus" value={stats.items} hint="Pots, flacons & soins" icon="bag" tone="amber" />
-        <div className="col-span-2 lg:col-span-1">
+        <div className="lg:col-span-1 h-full">
         <StatCard
           label="Reste à encaisser"
           value={fcfa(stats.outstanding)}
-          hint={stats.outstanding > 0 ? 'Paiements partiels du jour' : 'Tout est encaissé'}
+          hint={stats.outstanding > 0 ? 'Paiements partiels' : 'Tout est encaissé'}
           icon="users"
           tone="violet"
           valueClass={stats.outstanding > 0 ? 'text-amber-700' : ''}
@@ -140,7 +159,7 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
           aria-label="Enregistrer une vente"
           className={`${
             sheetOpen
-              ? 'fixed inset-x-0 bottom-0 z-40 max-h-[92dvh] overflow-y-auto rounded-t-3xl pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
+              ? 'fixed inset-x-0 bottom-0 z-40 max-h-[92dvh] overflow-y-auto rounded-t-3xl bg-white shadow-2xl pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
               : 'hidden'
           } lg:block lg:static lg:z-auto lg:max-h-none lg:overflow-visible lg:rounded-2xl lg:col-span-4 card p-5 no-print`}
         >
@@ -155,6 +174,7 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
             customers={customers}
             editing={editing}
             onSubmit={handleSubmit}
+            onSubmitMany={handleSubmitMany}
             onCancelEdit={closeSheet}
           />
         </div>

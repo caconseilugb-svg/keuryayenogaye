@@ -123,6 +123,7 @@ export function StatCard({
   tone,
   valueClass = '',
   title,
+  featured = false,
 }: {
   label: string
   value: ReactNode
@@ -131,17 +132,52 @@ export function StatCard({
   tone: Tone
   valueClass?: string
   title?: string
+  /** Grande carte colorée pour le chiffre le plus important de la page */
+  featured?: boolean
 }) {
+  if (featured)
+    return (
+      <div
+        className="h-full rounded-2xl p-5 sm:p-6 flex items-start justify-between gap-3 text-white bg-gradient-to-br from-terracotta-600 via-terracotta-700 to-cacao-900 shadow-lg shadow-terracotta-700/20"
+        title={title}
+      >
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/70">{label}</p>
+          <h3 className="text-3xl sm:text-4xl font-extrabold mt-1.5 truncate tracking-tight">{value}</h3>
+          <p className="text-xs text-white/80 mt-2 truncate">{hint}</p>
+        </div>
+        <div className="flex w-12 h-12 rounded-2xl items-center justify-center shrink-0 bg-white/15 text-white">
+          <Icon name={icon} className="w-6 h-6" />
+        </div>
+      </div>
+    )
   return (
-    <div className="card p-4 sm:p-5 flex items-start justify-between gap-3" title={title}>
+    <div className="card h-full p-4 sm:p-5 flex items-start justify-between gap-3" title={title}>
       <div className="min-w-0">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">{label}</p>
-        <h3 className={`text-xl sm:text-2xl font-extrabold mt-1 truncate ${valueClass}`}>{value}</h3>
+        <h3 className={`text-xl sm:text-2xl font-extrabold mt-1 truncate tracking-tight ${valueClass}`}>{value}</h3>
         <p className="text-xs text-stone-500 mt-1.5 truncate">{hint}</p>
       </div>
       <div className={`hidden sm:flex w-11 h-11 rounded-2xl items-center justify-center shrink-0 ${TONES[tone]}`}>
         <Icon name={icon} />
       </div>
+    </div>
+  )
+}
+
+/** Barres grises animées affichées pendant le chargement (plus agréable qu'un simple « Chargement… »). */
+export function Skeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="space-y-3 animate-pulse p-4" role="status" aria-label="Chargement">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center justify-between gap-4">
+          <div className="space-y-2 flex-1">
+            <div className="h-3.5 rounded-full bg-stone-200 w-2/3" />
+            <div className="h-2.5 rounded-full bg-stone-100 w-1/3" />
+          </div>
+          <div className="h-4 rounded-full bg-stone-200 w-20" />
+        </div>
+      ))}
     </div>
   )
 }

@@ -213,6 +213,7 @@ export default function App() {
 
       <main className="flex-grow max-w-7xl w-full mx-auto px-4 py-5 sm:py-6 space-y-5 sm:space-y-6 pb-28 md:pb-10">
         <InstallBanner />
+        <div key={tab} className="page-enter space-y-5 sm:space-y-6">
         {tab === 'sales' && <SalesPage initialDay={openDay} />}
         {tab === 'stats' && (
           <StatsPage
@@ -224,6 +225,7 @@ export default function App() {
         )}
         {tab === 'unpaid' && <UnpaidPage />}
         {tab === 'expenses' && <ExpensesPage />}
+        </div>
       </main>
 
       {/* Barre d'onglets du bas (téléphone) */}

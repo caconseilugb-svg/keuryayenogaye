@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useExpenses } from '../lib/useExpenses'
 import { buildExpensesCsv, downloadCsv } from '../lib/csv'
 import { dayKey, fcfa } from '../lib/format'
-import { Icon } from '../components/ui'
+import { Icon, Skeleton } from '../components/ui'
 import { useFeedback } from '../components/feedback'
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '../types'
 
@@ -108,7 +108,7 @@ export default function ExpensesPage() {
         </div>
 
         {loading ? (
-          <p className="p-5 text-sm text-stone-500">Chargement…</p>
+          <Skeleton rows={4} />
         ) : expenses.length === 0 ? (
           <p className="py-12 text-center text-sm text-stone-500">Aucune dépense ce mois-ci.</p>
         ) : (

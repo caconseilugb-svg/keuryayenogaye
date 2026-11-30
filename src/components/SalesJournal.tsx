@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { balanceOf, fcfa, lineTotal, timeOf } from '../lib/format'
 import { filterSales, type DayStats } from '../lib/stats'
+import { Icon, Skeleton } from './ui'
 import { CATEGORIES, PAYMENTS, type Payment, type Sale } from '../types'
 
 const PAY_STYLE: Record<Payment, string> = {
@@ -36,7 +37,7 @@ function Details({ s }: { s: Sale }) {
 
 function PendingBadge() {
   return (
-    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800 border border-sky-200">
+    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800 border border-sky-200 whitespace-nowrap">
       En attente d'envoi
     </span>
   )
@@ -46,8 +47,8 @@ function Balance({ s, onSettle }: { s: Sale; onSettle: (s: Sale) => void }) {
   const due = balanceOf(s)
   if (due <= 0) return null
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">
         Reste {fcfa(due)}
       </span>
       {!s.pending && (
@@ -132,37 +133,36 @@ export default function SalesJournal({ sales, stats, loading, onEdit, onDelete, 
         <table className="w-full text-left">
           <thead>
             <tr className="bg-terracotta-50/60 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              <th className="py-3 px-4">Heure</th>
-              <th className="py-3 px-4">Produit / Cliente</th>
-              <th className="py-3 px-4 hidden lg:table-cell">Catégorie</th>
-              <th className="py-3 px-4 text-center">Qté</th>
-              <th className="py-3 px-4 text-right">Total</th>
-              <th className="py-3 px-4">Paiement</th>
-              <th className="py-3 px-4 text-right no-print">Actions</th>
+              <th className="py-3 pl-5 pr-2">Heure</th>
+              <th className="py-3 px-2 min-w-[11rem]">Produit / Cliente</th>
+              <th className="py-3 px-2 text-center">Qté</th>
+              <th className="py-3 px-2 text-right">Total</th>
+              <th className="py-3 px-2">Paiement</th>
+              <th className="py-3 pl-2 pr-5 text-right no-print">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100 text-sm">
             {filtered.map((s) => (
               <tr key={s.id} className="hover:bg-terracotta-50/40">
-                <td className="py-3.5 px-4 text-xs text-stone-500 whitespace-nowrap">{timeOf(s.sold_at)}</td>
-                <td className="py-3.5 px-4">
-                  <div className="font-semibold">{s.product_name}</div>
+                <td className="py-3.5 pl-5 pr-2 text-xs text-stone-500 whitespace-nowrap align-top">{timeOf(s.sold_at)}</td>
+                <td className="py-3.5 px-2 align-top">
+                  <div className="font-semibold leading-snug">{s.product_name}</div>
                   <Details s={s} />
+                  <div className="text-[11px] text-stone-400 mt-0.5">{s.category}</div>
                 </td>
-                <td className="py-3.5 px-4 hidden lg:table-cell">
-                  <span className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-karite-50 text-karite-700 border border-karite-100">{s.category}</span>
-                </td>
-                <td className="py-3.5 px-4 text-center font-bold text-xs">{s.qty}</td>
-                <td className="py-3.5 px-4 text-right font-bold whitespace-nowrap">{fcfa(lineTotal(s))}</td>
-                <td className="py-3.5 px-4">
+                <td className="py-3.5 px-2 text-center font-bold text-xs align-top">{s.qty}</td>
+                <td className="py-3.5 px-2 text-right font-bold whitespace-nowrap align-top">{fcfa(lineTotal(s))}</td>
+                <td className="py-3.5 px-2 align-top">
                   <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${PAY_STYLE[s.payment]}`}>{s.payment}</span>
                   {s.pending && <div className="mt-1"><PendingBadge /></div>}
                   <div className="mt-1"><Balance s={s} onSettle={onSettle} /></div>
                 </td>
-                <td className="py-3.5 px-4 text-right whitespace-nowrap no-print">
-                  {!s.pending && <button onClick={() => onDocument(s)} className="text-xs font-medium text-terracotta-700 px-3 py-1.5 rounded-lg bg-terracotta-50 hover:bg-terracotta-100 mr-1.5" aria-label={`Reçu ou facture PDF : ${s.product_name}`}>Reçu / Facture</button>}
-                  {!s.pending && <button onClick={() => onEdit(s)} className="text-xs font-medium text-stone-700 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 mr-1.5">Modifier</button>}
-                  <button onClick={() => onDelete(s)} className="text-xs font-medium text-rose-600 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100">Supprimer</button>
+                <td className="py-3.5 pl-2 pr-5 text-right no-print align-top">
+                  <span className="inline-flex flex-wrap justify-end gap-1.5">
+                    {!s.pending && <button onClick={() => onDocument(s)} className="text-xs font-medium text-terracotta-700 px-2.5 py-1.5 rounded-lg bg-terracotta-50 hover:bg-terracotta-100" aria-label={`Reçu ou facture PDF : ${s.product_name}`}>Reçu</button>}
+                    {!s.pending && <button onClick={() => onEdit(s)} className="text-xs font-medium text-stone-700 px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200">Modifier</button>}
+                    <button onClick={() => onDelete(s)} className="text-xs font-medium text-rose-600 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100">Supprimer</button>
+                  </span>
                 </td>
               </tr>
             ))}
@@ -172,11 +172,14 @@ export default function SalesJournal({ sales, stats, loading, onEdit, onDelete, 
 
       {!loading && filtered.length === 0 && (
         <div className="py-12 px-4 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-terracotta-50 text-terracotta-500 flex items-center justify-center mx-auto mb-3">
+            <Icon name="sales" className="w-7 h-7" />
+          </div>
           <h4 className="font-semibold text-sm">Aucune vente enregistrée pour cette sélection</h4>
           <p className="text-xs text-stone-500 mt-1">Touchez « + Vente » pour enregistrer une vente.</p>
         </div>
       )}
-      {loading && <p className="py-8 text-center text-sm text-stone-500">Chargement…</p>}
+      {loading && filtered.length === 0 && <Skeleton rows={4} />}
 
       <div className="bg-stone-50 px-5 py-3.5 border-t border-stone-200/80 flex items-center justify-between text-xs">
         <span className="text-stone-500 font-medium">{filtered.length} vente(s) affichée(s)</span>

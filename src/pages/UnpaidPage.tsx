@@ -5,7 +5,7 @@ import { loadShop, saveShop } from '../lib/shop'
 import { loadPhones, relanceMessage, savePhone, toWaNumber, waLink } from '../lib/whatsapp'
 import { useFeedback } from '../components/feedback'
 import ShopSettings from '../components/ShopSettings'
-import { StatCard } from '../components/ui'
+import { Skeleton, StatCard } from '../components/ui'
 import type { Sale } from '../types'
 
 interface Group {
@@ -84,7 +84,7 @@ export default function UnpaidPage() {
         <StatCard label="Clientes" value={groups.length} hint={groups.length ? 'À relancer' : 'Personne ne vous doit rien'} icon="users" tone="terracotta" />
       </section>
 
-      {loading && <p className="text-sm text-stone-500">Chargement…</p>}
+      {loading && <div className="card"><Skeleton rows={3} /></div>}
 
       {!loading && !error && groups.length === 0 && (
         <div className="card py-12 px-4 text-center">
