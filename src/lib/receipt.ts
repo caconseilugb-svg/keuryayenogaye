@@ -25,7 +25,14 @@ export interface DocData {
 
 export const DOC_LABEL: Record<DocKind, string> = { receipt: 'REÇU', invoice: 'FACTURE' }
 
-export const DEFAULT_SHOP: Shop = { name: 'KEUR YAYE NOGAYE COSMATIQUE', phone: '', address: '', wave: '', orange: '', logo: '' }
+export const DEFAULT_SHOP: Shop = {
+  name: 'KEUR YAYE NOGAYE COSMATIQUE',
+  phone: '77 324 38 50',
+  address: 'Diamaguène',
+  wave: '',
+  orange: '',
+  logo: '',
+}
 
 /** Numéro stable : lettre + date de la vente + 4 caractères de l'identifiant de la première vente. */
 export function docNumber(kind: DocKind, sales: Sale[]): string {

@@ -91,3 +91,7 @@ public/                  Icônes, manifest.webmanifest, sw.js (installation PWA)
 - `npm run check` lance d'un coup les types (`typecheck`), le lint (`lint`) et les tests (`test`). La même vérification tourne automatiquement sur GitHub (`.github/workflows/ci.yml`).
 - Les calculs métier (FCFA, dates, marges, CSV) sont dans `src/lib/` et couverts par des tests (`*.test.ts`) : lancez `npm test` après toute modification de ces fichiers.
 - La politique de sécurité du navigateur (CSP) est dans `netlify.toml`. Si vous ajoutez un service externe (analytics, autre police…), ajoutez son domaine à la CSP, sinon il sera bloqué.
+
+
+
+

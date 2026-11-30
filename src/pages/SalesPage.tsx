@@ -19,8 +19,17 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
 
   const { toast } = useFeedback()
   const { products, customers, reload: reloadHistory } = useSalesHistory()
-  const { sales, loading, error, save, saveMany, softDelete, restore, settle } = useSales(day)
+  const { sales, loading, error, clearError, save, saveMany, softDelete, restore, settle } = useSales(day)
   const stats = useMemo(() => computeDayStats(sales), [sales])
+
+  // Une erreur (suppression refusée, réseau…) est aussi annoncée par un message flottant : le bandeau du haut peut être hors de vue
+  useEffect(() => {
+    if (!error) return
+    toast(error, { tone: 'error' })
+    const t = setTimeout(clearError, 6000)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error])
 
   // Téléphone : le formulaire est un panneau plein écran ; on bloque le défilement de la page derrière
   useEffect(() => {

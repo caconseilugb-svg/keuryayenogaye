@@ -21,6 +21,8 @@ export function useSales(day: string) {
   const latest = useRef(0)
   // Ventes en attente supprimées par l'utilisatrice (pour pouvoir annuler la suppression)
   const removed = useRef(new Map<string, PendingSale>())
+  // Ventes supprimées définitivement (si la suppression « douce » est refusée) : gardées pour pouvoir annuler
+  const erased = useRef(new Map<string, Sale>())
 
   const reload = useCallback(async () => {
     const id = ++latest.current
@@ -141,9 +143,34 @@ export function useSales(day: string) {
         removePending(id)
         return true
       }
-      return run(supabase.from('sales').update({ deleted_at: new Date().toISOString() }).eq('id', id))
+
+      // 1) suppression « douce » : la vente est marquée supprimée et peut être récupérée
+      const soft = await supabase.from('sales').update({ deleted_at: new Date().toISOString() }).eq('id', id).select('id')
+      if (!soft.error && (soft.data?.length ?? 0) > 0) {
+        await reload()
+        return true
+      }
+      if (soft.error && isNetworkError(soft.error.message)) {
+        setError(friendlyError(soft.error.message))
+        return false
+      }
+      // 2) secours : suppression définitive (colonne « deleted_at » absente, règle de base trop stricte…)
+      const sale = saved.find((s) => s.id === id)
+      const hard = await supabase.from('sales').delete().eq('id', id).select('id')
+      if (!hard.error && (hard.data?.length ?? 0) > 0) {
+        if (sale) erased.current.set(id, sale)
+        await reload()
+        return true
+      }
+      const reason = hard.error?.message ?? soft.error?.message
+      setError(
+        reason
+          ? `Suppression impossible : ${friendlyError(reason)}`
+          : "Suppression impossible : la base a refusé l'opération (vente introuvable ou droits insuffisants).",
+      )
+      return false
     },
-    [pending, run],
+    [pending, saved, run, reload],
   )
 
   const restore = useCallback(
@@ -153,6 +180,13 @@ export function useSales(day: string) {
         removed.current.delete(id)
         addPending(waiting)
         return true
+      }
+      const gone = erased.current.get(id)
+      if (gone) {
+        // vente supprimée définitivement : on la recrée avec le même identifiant
+        erased.current.delete(id)
+        const { pending: _p, ...row } = gone
+        return run(supabase.from('sales').insert(row))
       }
       return run(supabase.from('sales').update({ deleted_at: null }).eq('id', id))
     },
