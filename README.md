@@ -95,3 +95,4 @@ public/                  Icônes, manifest.webmanifest, sw.js (installation PWA)
 
 
 
+npm test

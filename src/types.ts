@@ -21,7 +21,7 @@ export interface Product {
 export const CHANNELS = ['Instagram', 'WhatsApp', 'TikTok', 'Facebook', 'En personne', 'Autre'] as const
 export type Channel = (typeof CHANNELS)[number]
 
-export const EXPENSE_CATEGORIES = ['Livraison', 'Publicité', 'Emballage', 'Transport', 'Autre'] as const
+export const EXPENSE_CATEGORIES = ['Livraison', 'Publicité', 'Emballage','Restauration', 'Transport', 'Autre'] as const
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]
 
 export interface Sale {

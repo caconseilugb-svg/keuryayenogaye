@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { relanceMessage, toWaNumber, waLink } from './whatsapp'
 import { jpegInfo } from './pdf'
 
-const shop = { name: 'Ma Boutique', phone: '', address: '', wave: '77 123 45 67', orange: '' }
+const shop = { name: 'Ma Boutique', phone: '', address: '', wave: '77 324 38 50', orange: '' }
 
 describe('numéro WhatsApp', () => {
   it('ajoute l\'indicatif du Sénégal aux numéros à 9 chiffres', () => {
-    expect(toWaNumber('77 123 45 67')).toBe('221771234567')
+    expect(toWaNumber('77 324 38 50')).toBe('221773243850')
   })
   it('accepte le format international', () => {
-    expect(toWaNumber('+221 77 123 45 67')).toBe('221771234567')
-    expect(toWaNumber('00221771234567')).toBe('221771234567')
+    expect(toWaNumber('+221 77 324 38 50')).toBe('221773243850')
+    expect(toWaNumber('00221773243850')).toBe('221773243850')
   })
   it('refuse un numéro trop court', () => {
     expect(toWaNumber('77 12')).toBeNull()
@@ -23,7 +23,7 @@ describe('message de relance', () => {
     const msg = relanceMessage({ name: 'Awa Diop', due: 2500, items: ['Beurre de karité'], shop })
     expect(msg).toContain('Bonjour Awa,')
     expect(msg).toContain('2 500 FCFA')
-    expect(msg).toContain('Wave : 77 123 45 67')
+    expect(msg).toContain('Wave : 77 324 38 50')
     expect(msg).not.toContain('Orange Money')
   })
   it('fonctionne sans nom ni numéro de paiement', () => {
@@ -32,7 +32,7 @@ describe('message de relance', () => {
     expect(msg).not.toContain('payer par')
   })
   it('construit le lien WhatsApp', () => {
-    expect(waLink('221771234567', 'a b')).toBe('https://wa.me/221771234567?text=a%20b')
+    expect(waLink('221773243850', 'a b')).toBe('https://wa.me/221773243850?text=a%20b')
     expect(waLink(null, 'x')).toBe('https://wa.me/?text=x')
   })
 })
