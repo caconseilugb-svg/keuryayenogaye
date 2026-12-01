@@ -9,14 +9,16 @@ import SalesPage from './pages/SalesPage'
 import StatsPage from './pages/StatsPage'
 import ExpensesPage from './pages/ExpensesPage'
 import UnpaidPage from './pages/UnpaidPage'
+import CatalogPage from './pages/CatalogPage'
 
-type Tab = 'sales' | 'unpaid' | 'stats' | 'expenses'
+type Tab = 'sales' | 'unpaid' | 'stats' | 'expenses' | 'catalog'
 
-const TABS: { id: Tab; label: string; short: string; icon: 'sales' | 'chart' | 'wallet' | 'users' }[] = [
+const TABS: { id: Tab; label: string; short: string; icon: 'sales' | 'chart' | 'wallet' | 'users' | 'catalog' }[] = [
   { id: 'sales', label: 'Ventes du jour', short: 'Ventes', icon: 'sales' },
   { id: 'unpaid', label: 'Impayés', short: 'Impayés', icon: 'users' },
   { id: 'stats', label: 'Bilan & Statistiques', short: 'Bilan', icon: 'chart' },
   { id: 'expenses', label: 'Dépenses', short: 'Dépenses', icon: 'wallet' },
+  { id: 'catalog', label: 'Catalogue', short: 'Catalogue', icon: 'catalog' },
 ]
 
 function SetupHelp() {
@@ -225,12 +227,13 @@ export default function App() {
         )}
         {tab === 'unpaid' && <UnpaidPage />}
         {tab === 'expenses' && <ExpensesPage />}
+        {tab === 'catalog' && <CatalogPage />}
         </div>
       </main>
 
       {/* Barre d'onglets du bas (téléphone) */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-stone-200 no-print safe-bottom pt-1.5">
-        <div className="grid grid-cols-4 max-w-md mx-auto">
+        <div className="grid grid-cols-5 max-w-md mx-auto">
           {TABS.map((t) => {
             const active = tab === t.id
             return (

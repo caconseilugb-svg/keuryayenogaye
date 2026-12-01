@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSales } from '../lib/useSales'
 import { useSalesHistory } from '../lib/useSalesHistory'
+import { LOW_STOCK, stockStatus, useProducts } from '../lib/useProducts'
 import { buildSalesCsv, downloadCsv } from '../lib/csv'
 import { computeDayStats } from '../lib/stats'
 import { dayKey, fcfa, lineTotal, readableDate } from '../lib/format'
@@ -9,7 +10,7 @@ import { useFeedback } from '../components/feedback'
 import SaleForm from '../components/SaleForm'
 import SalesJournal from '../components/SalesJournal'
 import DocumentDialog from '../components/DocumentDialog'
-import type { Sale, SaleInput } from '../types'
+import type { Product, Sale, SaleInput } from '../types'
 
 export default function SalesPage({ initialDay }: { initialDay: string | null }) {
   const [day, setDay] = useState(initialDay ?? dayKey(0))
@@ -18,9 +19,44 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
   const [docSale, setDocSale] = useState<Sale | null>(null)
 
   const { toast } = useFeedback()
-  const { products, customers, reload: reloadHistory } = useSalesHistory()
+  const { products: sold, customers, reload: reloadHistory } = useSalesHistory()
+  const { products: catalog, reload: reloadCatalog } = useProducts()
+
+  // Suggestions : produits déjà vendus (les plus vendus d'abord, avec les prix du catalogue s'il y en a), puis les autres produits du catalogue
+  const products = useMemo<Product[]>(() => {
+    const byName = new Map(catalog.map((p) => [p.name.trim().toLowerCase(), p]))
+    const seen = new Set<string>()
+    const list: Product[] = []
+    for (const p of sold) {
+      const key = p.name.trim().toLowerCase()
+      seen.add(key)
+      list.push(byName.get(key) ?? p)
+    }
+    for (const p of catalog) if (!seen.has(p.name.trim().toLowerCase())) list.push(p)
+    return list
+  }, [sold, catalog])
   const { sales, loading, error, clearError, save, saveMany, softDelete, restore, settle } = useSales(day)
   const stats = useMemo(() => computeDayStats(sales), [sales])
+
+  // Le stock change à chaque vente ajoutée, modifiée, supprimée ou envoyée après une coupure : on relit le catalogue
+  const salesKey = `${sales.length}-${sales.reduce((t, s) => t + s.qty, 0)}`
+  useEffect(() => {
+    reloadCatalog()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salesKey])
+
+  /** « Stock restant : Beurre 8 · Huile 2 » pour les produits suivis parmi ceux qui viennent d'être vendus. */
+  async function stockNote(names: string[]): Promise<string> {
+    const fresh = await reloadCatalog()
+    const parts: string[] = []
+    for (const name of new Set(names.map((n) => n.trim().toLowerCase()))) {
+      const p = fresh.find((x) => x.name.trim().toLowerCase() === name)
+      if (p && p.stock != null) parts.push(`${p.name} : ${p.stock <= 0 ? 'rupture' : p.stock}`)
+    }
+    return parts.length ? ` — Stock restant : ${parts.join(' · ')}` : ''
+  }
+
+  const lowStock = catalog.filter((p) => p.stock != null && p.stock <= LOW_STOCK)
 
   // Une erreur (suppression refusée, réseau…) est aussi annoncée par un message flottant : le bandeau du haut peut être hors de vue
   useEffect(() => {
@@ -52,12 +88,13 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
   async function handleSubmit(row: SaleInput, editId: string | null) {
     const ok = await save(row, editId)
     if (ok) {
+      const note = ok === true ? await stockNote([row.product_name]) : ''
       toast(
         ok === 'queued'
           ? `Vente gardée sur ce téléphone · ${fcfa(lineTotal(row))} — envoi dès le retour du réseau`
           : editId
-            ? 'Vente mise à jour'
-            : `Vente enregistrée · ${fcfa(lineTotal(row))}`,
+            ? `Vente mise à jour${note}`
+            : `Vente enregistrée · ${fcfa(lineTotal(row))}${note}`,
       )
       setEditing(null)
       setSheetOpen(false)
@@ -70,10 +107,11 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
     const ok = await saveMany(rows)
     if (ok) {
       const sum = rows.reduce((t, r) => t + lineTotal(r), 0)
+      const note = ok === true ? await stockNote(rows.map((r) => r.product_name)) : ''
       toast(
         ok === 'queued'
           ? `${rows.length} produits gardés sur ce téléphone · ${fcfa(sum)} — envoi dès le retour du réseau`
-          : `${rows.length} produits enregistrés · ${fcfa(sum)}`,
+          : `${rows.length} produits enregistrés · ${fcfa(sum)}${note}`,
       )
       setEditing(null)
       setSheetOpen(false)
@@ -134,6 +172,13 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
       {error && <p role="alert" className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3">{error}</p>}
 
       {/* Cartes stats */}
+      {lowStock.length > 0 && (
+        <div role="status" className="no-print rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <strong className="font-bold">Stock à surveiller : </strong>
+          {lowStock.map((p) => `${p.name} (${stockStatus(p.stock)?.tone === 'out' ? 'rupture' : p.stock})`).join(' · ')}
+        </div>
+      )}
+
       <section className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         <div className="col-span-2 lg:col-span-1 h-full">
           <StatCard
