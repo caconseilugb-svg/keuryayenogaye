@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { friendlyError } from './errors'
-import type { Product } from '../types'
+import { CATEGORIES, type Product } from '../types'
+
+const DEFAULT_CATEGORY = CATEGORIES[0]
 
 /** Produit du catalogue, avec son stock (null = stock non suivi). */
 export interface CatalogProduct extends Product {
@@ -64,18 +66,22 @@ export function useProducts() {
     return rest
   }
 
+  /** Ajoute un produit : seulement son nom et son stock (prix et catégorie reçoivent une valeur neutre, la base les exige). */
   const add = useCallback(
-    async (p: NewCatalogProduct) => {
-      const { error } = await supabase.from('products').insert(payload(p))
+    async (name: string, stock: number | null) => {
+      const row: NewCatalogProduct = { name, category: DEFAULT_CATEGORY, price: 0, cost: null, stock }
+      const { error } = await supabase.from('products').insert(payload(row))
       if (error) throw new Error(friendlyError(error.message))
       await load()
     },
     [load],
   )
 
+  /** Modifie le nom et le stock ; le prix et la catégorie déjà enregistrés ne sont pas touchés. */
   const update = useCallback(
-    async (id: string, p: NewCatalogProduct) => {
-      const { error } = await supabase.from('products').update(payload(p)).eq('id', id)
+    async (id: string, name: string, stock: number | null) => {
+      const row = ready.current ? { name, stock } : { name }
+      const { error } = await supabase.from('products').update(row).eq('id', id)
       if (error) throw new Error(friendlyError(error.message))
       await load()
     },

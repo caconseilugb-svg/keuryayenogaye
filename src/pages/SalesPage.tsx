@@ -24,13 +24,12 @@ export default function SalesPage({ initialDay }: { initialDay: string | null })
 
   // Suggestions : produits déjà vendus (les plus vendus d'abord, avec les prix du catalogue s'il y en a), puis les autres produits du catalogue
   const products = useMemo<Product[]>(() => {
-    const byName = new Map(catalog.map((p) => [p.name.trim().toLowerCase(), p]))
     const seen = new Set<string>()
     const list: Product[] = []
     for (const p of sold) {
       const key = p.name.trim().toLowerCase()
       seen.add(key)
-      list.push(byName.get(key) ?? p)
+      list.push(p) // le prix et le coût viennent de la dernière vente
     }
     for (const p of catalog) if (!seen.has(p.name.trim().toLowerCase())) list.push(p)
     return list

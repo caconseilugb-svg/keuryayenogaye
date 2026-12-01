@@ -1,19 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { LOW_STOCK, stockStatus, useProducts, type CatalogProduct } from '../lib/useProducts'
-import { fcfa } from '../lib/format'
 import { useFeedback } from '../components/feedback'
 import { Skeleton } from '../components/ui'
-import { CATEGORIES } from '../types'
 
-/** Catalogue facultatif : les produits enregistrés ici sont proposés en raccourci dans le formulaire de vente. */
+/** Catalogue de stock : un produit = un nom + une quantité. Le stock baisse tout seul à chaque vente. */
 export default function CatalogPage() {
   const { products, loading, error, stockReady, add, update, remove } = useProducts()
   const { toast, confirm } = useFeedback()
   const [editing, setEditing] = useState<CatalogProduct | null>(null)
   const [name, setName] = useState('')
-  const [category, setCategory] = useState<string>(CATEGORIES[0])
-  const [price, setPrice] = useState('')
-  const [cost, setCost] = useState('')
   const [stock, setStock] = useState('')
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -23,18 +18,12 @@ export default function CatalogPage() {
   function reset() {
     setEditing(null)
     setName('')
-    setCategory(CATEGORIES[0])
-    setPrice('')
-    setCost('')
     setStock('')
   }
 
   function startEdit(p: CatalogProduct) {
     setEditing(p)
     setName(p.name)
-    setCategory(p.category)
-    setPrice(String(p.price))
-    setCost(p.cost == null ? '' : String(p.cost))
     setStock(p.stock == null ? '' : String(p.stock))
     setMsg(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -43,19 +32,14 @@ export default function CatalogPage() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setMsg(null)
-    const row = {
-      name: name.trim(),
-      category,
-      price: Math.max(0, Math.round(Number(price))),
-      cost: cost === '' ? null : Math.max(0, Math.round(Number(cost))),
-      stock: stock === '' ? null : Math.round(Number(stock)),
-    }
-    if (!row.name) return
+    const label = name.trim()
+    if (!label) return
+    const qty = stock === '' ? null : Math.round(Number(stock))
     setSaving(true)
     try {
-      if (editing) await update(editing.id, row)
-      else await add(row)
-      toast(editing ? 'Produit mis à jour' : 'Produit ajouté au catalogue')
+      if (editing) await update(editing.id, label, qty)
+      else await add(label, qty)
+      toast(editing ? 'Produit mis à jour' : 'Produit ajouté')
       reset()
     } catch (err) {
       setMsg((err as Error).message)
@@ -74,7 +58,7 @@ export default function CatalogPage() {
     try {
       await remove(p.id)
       if (editing?.id === p.id) reset()
-      toast('Produit retiré du catalogue')
+      toast('Produit retiré')
     } catch (err) {
       setMsg((err as Error).message)
     }
@@ -85,35 +69,27 @@ export default function CatalogPage() {
       <form onSubmit={submit} className="card lg:col-span-4 p-5 space-y-3">
         <h2 className="font-bold">{editing ? 'Modifier le produit' : 'Ajouter un produit'}</h2>
         <p className="text-xs text-stone-500">
-          Facultatif : un produit du catalogue apparaît dans « Déjà vendus » avec son prix. Vous pouvez toujours saisir une vente avec un produit absent du catalogue.
+          Saisissez seulement le nom et la quantité en stock. Le stock baisse tout seul à chaque vente de ce produit ; le prix se saisit au moment de la vente.
         </p>
         <div>
-          <label className="label" htmlFor="cat-name">Nom *</label>
+          <label className="label" htmlFor="cat-name">Nom du produit *</label>
           <input id="cat-name" className="input" required value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className="label" htmlFor="cat-cat">Catégorie</label>
-          <select id="cat-cat" className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label" htmlFor="cat-price">Prix vente (FCFA) *</label>
-            <input id="cat-price" className="input" type="number" inputMode="numeric" min={0} step={50} required value={price} onChange={(e) => setPrice(e.target.value)} />
-          </div>
-          <div>
-            <label className="label" htmlFor="cat-cost">Coût d'achat</label>
-            <input id="cat-cost" className="input" type="number" inputMode="numeric" min={0} step={50} value={cost} onChange={(e) => setCost(e.target.value)} />
-          </div>
-        </div>
-        <div>
           <label className="label" htmlFor="cat-stock">Quantité en stock</label>
-          <input id="cat-stock" className="input" type="number" inputMode="numeric" step={1} placeholder="Vide = stock non suivi" disabled={!stockReady} value={stock} onChange={(e) => setStock(e.target.value)} />
+          <input
+            id="cat-stock"
+            className="input"
+            type="number"
+            inputMode="numeric"
+            step={1}
+            placeholder="Ex : 20"
+            disabled={!stockReady}
+            value={stock}
+            onChange={(e) => setStock(e.target.value)}
+          />
           <p className="text-[11px] text-stone-500 mt-1">
-            {editing ? 'Après un réapprovisionnement, saisissez ici le nouveau stock total.' : 'Le stock baisse tout seul à chaque vente de ce produit.'}
+            {editing ? 'Après un réapprovisionnement, saisissez ici le nouveau stock total.' : 'Laissez vide si vous ne voulez pas suivre le stock de ce produit.'}
           </p>
         </div>
         {!stockReady && (
@@ -134,42 +110,41 @@ export default function CatalogPage() {
 
       <div className="card lg:col-span-8 overflow-hidden">
         <div className="p-5 border-b border-stone-100">
-          <h2 className="font-bold">Catalogue ({products.length})</h2>
-          {lowCount > 0 && (
-            <p className="text-xs font-semibold text-amber-800 mt-1">
-              {lowCount} produit(s) en rupture ou bientôt épuisés
-            </p>
-          )}
+          <h2 className="font-bold">Stock ({products.length} produit{products.length > 1 ? 's' : ''})</h2>
+          {lowCount > 0 && <p className="text-xs font-semibold text-amber-800 mt-1">{lowCount} produit(s) en rupture ou bientôt épuisés</p>}
           {error && <p role="alert" className="text-xs text-rose-600 mt-1">{error}</p>}
         </div>
-        {loading ? (
+        {loading && products.length === 0 ? (
           <Skeleton rows={4} />
         ) : products.length === 0 ? (
-          <p className="py-12 px-4 text-center text-sm text-stone-500">Votre catalogue est vide. Ajoutez vos produits habituels pour aller plus vite à la caisse.</p>
+          <p className="py-12 px-4 text-center text-sm text-stone-500">Aucun produit. Ajoutez vos produits avec leur quantité pour suivre votre stock.</p>
         ) : (
           <ul className="divide-y divide-stone-100">
-            {products.map((p) => (
-              <li key={p.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold">{p.name}</div>
-                  <div className="text-[11px] text-stone-500">
-                    {p.category}
-                    {p.cost != null && ` · coût ${fcfa(p.cost)}`}
+            {products.map((p) => {
+              const st = stockStatus(p.stock)
+              const tone =
+                st?.tone === 'out'
+                  ? 'bg-rose-100 text-rose-800 border-rose-200'
+                  : st?.tone === 'low'
+                    ? 'bg-amber-100 text-amber-800 border-amber-200'
+                    : 'bg-karite-100 text-karite-700 border-karite-100'
+              return (
+                <li key={p.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">{p.name}</div>
+                    {st ? (
+                      <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${tone}`}>{st.label}</span>
+                    ) : (
+                      <span className="text-[11px] text-stone-400">Stock non suivi</span>
+                    )}
                   </div>
-                  {(() => {
-                    const st = stockStatus(p.stock)
-                    if (!st) return null
-                    const tone = st.tone === 'out' ? 'bg-rose-100 text-rose-800 border-rose-200' : st.tone === 'low' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-karite-100 text-karite-700 border-karite-100'
-                    return <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${tone}`}>{st.label}</span>
-                  })()}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-bold text-sm whitespace-nowrap">{fcfa(p.price)}</span>
-                  <button onClick={() => startEdit(p)} className="text-xs font-medium text-stone-700 px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200">Modifier</button>
-                  <button onClick={() => del(p)} className="text-xs font-medium text-rose-600 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100">Retirer</button>
-                </div>
-              </li>
-            ))}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button onClick={() => startEdit(p)} className="text-xs font-medium text-stone-700 px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200">Modifier</button>
+                    <button onClick={() => del(p)} className="text-xs font-medium text-rose-600 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100">Retirer</button>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
