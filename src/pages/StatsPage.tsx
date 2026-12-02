@@ -46,7 +46,6 @@ function BarList({ rows, empty }: { rows: [string, number][]; empty: string }) {
 export default function StatsPage({ onOpenDay }: { onOpenDay: (day: string) => void }) {
   const [periodId, setPeriodId] = useState<PeriodId>('7d')
   const [custom, setCustom] = useState({ start: dayKey(-13), end: dayKey(0) })
-  const [sortBy, setSortBy] = useState<'qty' | 'profit'>('qty')
   const [sales, setSales] = useState<Sale[]>([])
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [loading, setLoading] = useState(true)
@@ -97,8 +96,8 @@ export default function StatsPage({ onOpenDay }: { onOpenDay: (day: string) => v
   )
 
   const topProducts = useMemo(
-    () => [...cur.products].sort((a, b) => (sortBy === 'qty' ? b.qty - a.qty : b.profit - a.profit)).slice(0, 8),
-    [cur.products, sortBy],
+    () => [...cur.products].sort((a, b) => b.qty - a.qty).slice(0, 8),
+    [cur.products],
   )
 
   const maxDay = Math.max(1, ...cur.perDay.map((d) => d.total))
@@ -203,11 +202,7 @@ export default function StatsPage({ onOpenDay }: { onOpenDay: (day: string) => v
               <div className="flex items-start justify-between gap-3 mb-4">
                 <div>
                   <h3 className="font-bold">Produits</h3>
-                  <p className="text-xs text-stone-500">Les soins qui se vendent, et ceux qui rapportent</p>
-                </div>
-                <div className="flex bg-stone-200/70 p-1 rounded-xl shrink-0">
-                  <button onClick={() => setSortBy('qty')} className={`px-3 py-1.5 rounded-lg text-xs ${sortBy === 'qty' ? 'bg-white font-semibold shadow-sm' : 'text-stone-600'}`}>Quantité</button>
-                  <button onClick={() => setSortBy('profit')} className={`px-3 py-1.5 rounded-lg text-xs ${sortBy === 'profit' ? 'bg-white font-semibold shadow-sm' : 'text-stone-600'}`}>Bénéfice</button>
+                  <p className="text-xs text-stone-500">Les produits les plus vendus</p>
                 </div>
               </div>
               {topProducts.length === 0 ? (
@@ -219,8 +214,7 @@ export default function StatsPage({ onOpenDay }: { onOpenDay: (day: string) => v
                       <tr className="text-[11px] uppercase tracking-wider text-stone-500 text-left">
                         <th className="py-2 pr-3">Produit</th>
                         <th className="py-2 px-2 text-right">Qté</th>
-                        <th className="py-2 px-2 text-right">CA</th>
-                        <th className="py-2 pl-2 text-right">Bénéfice</th>
+                        <th className="py-2 pl-2 text-right">CA</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-100">
@@ -228,8 +222,7 @@ export default function StatsPage({ onOpenDay }: { onOpenDay: (day: string) => v
                         <tr key={p.name}>
                           <td className="py-2.5 pr-3 font-semibold"><span className="text-terracotta-600 mr-1">#{i + 1}</span>{p.name}</td>
                           <td className="py-2.5 px-2 text-right">{p.qty}</td>
-                          <td className="py-2.5 px-2 text-right whitespace-nowrap">{fcfa(p.revenue)}</td>
-                          <td className={`py-2.5 pl-2 text-right font-bold whitespace-nowrap ${p.profit < 0 ? 'text-rose-600' : 'text-karite-600'}`}>{fcfa(p.profit)}</td>
+                          <td className="py-2.5 pl-2 text-right whitespace-nowrap font-bold">{fcfa(p.revenue)}</td>
                         </tr>
                       ))}
                     </tbody>

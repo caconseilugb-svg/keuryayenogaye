@@ -69,7 +69,7 @@ export function useProducts() {
     async (name: string, category: string, stock: number | null) => {
       const row: NewCatalogProduct = { name, category, price: 0, cost: null, stock }
       const { error } = await supabase.from('products').insert(payload(row))
-      if (error) throw new Error(friendlyError(error.message))
+      if (error) throw new Error(dupMsg(error))
       await load()
     },
     [load],
@@ -80,7 +80,7 @@ export function useProducts() {
     async (id: string, name: string, category: string, stock: number | null) => {
       const row = ready.current ? { name, category, stock } : { name, category }
       const { error } = await supabase.from('products').update(row).eq('id', id)
-      if (error) throw new Error(friendlyError(error.message))
+      if (error) throw new Error(dupMsg(error))
       await load()
     },
     [load],
@@ -99,6 +99,12 @@ export function useProducts() {
 }
 
 /** Texte et couleur d'un niveau de stock ; null si le produit n'est pas suivi. */
+function dupMsg(e: { code?: string; message: string }) {
+  return e.code === '23505' || /duplicate|unique/i.test(e.message)
+    ? 'Ce produit existe déjà dans la liste.'
+    : friendlyError(e.message)
+}
+
 export function stockStatus(stock: number | null): { label: string; tone: 'ok' | 'low' | 'out' } | null {
   if (stock == null) return null
   if (stock <= 0) return { label: stock < 0 ? `Rupture (${stock})` : 'Rupture', tone: 'out' }

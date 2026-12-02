@@ -1,5 +1,5 @@
 import type { Sale } from '../types'
-import { balanceOf, dayKey, lineProfit, lineTotal, timeOf } from './format'
+import { balanceOf, dayKey, lineTotal, timeOf } from './format'
 
 /** Échappe une cellule CSV et neutralise les « formules » (=, +, -, @) ouvertes par Excel. */
 export function csvCell(value: string): string {
@@ -9,7 +9,7 @@ export function csvCell(value: string): string {
 
 const HEADER = [
   'Date', 'Heure', 'Produit', 'Categorie', 'Cliente', 'Canal', 'Quantite', 'Prix unitaire (FCFA)',
-  'Remise (FCFA)', 'Livraison (FCFA)', 'Total (FCFA)', 'Cout achat unitaire (FCFA)', 'Benefice (FCFA)',
+  'Remise (FCFA)', 'Livraison (FCFA)', 'Total (FCFA)',
   'Paiement', 'Reste a payer (FCFA)', 'Note',
 ].join(';')
 
@@ -28,8 +28,6 @@ export function buildSalesCsv(sales: Sale[]): string {
       s.discount ?? 0,
       s.delivery_fee ?? 0,
       lineTotal(s),
-      s.unit_cost ?? '',
-      Math.round(lineProfit(s)),
       s.payment,
       balanceOf(s),
       csvCell(s.note ?? ''),

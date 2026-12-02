@@ -57,7 +57,7 @@ export default function ExpensesPage() {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <form onSubmit={submit} className="card lg:col-span-4 p-5 space-y-3.5">
         <h2 className="font-bold">Ajouter une dépense</h2>
-        <p className="text-xs text-stone-500">Livraison, publicité, emballage… elles sont déduites du bénéfice dans le Bilan.</p>
+        <p className="text-xs text-stone-500">Livraison, publicité, emballage… elles sont suivies ici pour connaître vos dépenses.</p>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="exp-date">Date</label>
